@@ -82,10 +82,10 @@ The GUI embeds seven icon sizes and a Per-Monitor V2 manifest. End users need Wi
 
 ## Publish a tag
 
-The [Windows Release workflow](.github/workflows/release.yml) runs on `v*` tags. Accepted examples are `v0.1.0` and `v0.1.0-rc.1`; versions must fit the Windows MSI range `255.255.65535` and cannot contain `+build` metadata. The tag version is injected consistently into GUI, CLI/MCP, the About view, Windows resources and package names.
+The [Windows Release workflow](.github/workflows/release.yml) runs on `v*` tag pushes and supports manual runs for existing tags. Accepted examples are `v0.1.0` and `v0.1.0-rc.1`; versions must fit the Windows MSI range `255.255.65535` and cannot contain `+build` metadata. The workflow resolves the tag to a commit and uses that same commit for both build and publication. Its version is injected into GUI, CLI/MCP, the About view, Windows resources and package names.
 
 1. Commit source, workflows, scripts, public guides, skills, integrations, the license and lockfiles. Do not commit generated `dist/`, `release/` or test data.
-2. Push the source and tag:
+2. Push the branch containing the workflow first, then push the tag separately:
 
    ```sh
    git push origin main
@@ -95,6 +95,8 @@ The [Windows Release workflow](.github/workflows/release.yml) runs on `v*` tags.
 
 3. The Windows job builds a development host, runs static/unit/desktop regressions, builds release executables, packages and verifies them.
 4. Only after success does the publish job upload the executables, ZIP, applicable MSI, the license and checksums. It keeps the Release in draft until every asset uploads. Prereleases are marked accordingly; a published tag is not overwritten.
+
+If a tag exists but no Actions run was created, ensure the default branch contains this workflow, then open **Actions → Windows Release → Run workflow**. Select `main` and enter the existing tag, such as `v0.1.0`. The manual run builds that tag's source and Changelog, even if `main` has moved forward. Do not delete or move the tag. Existing failed runs can use **Re-run failed jobs**; published Releases remain protected from replacement. A successful tag push does not confirm that a workflow ran; check its Actions record.
 
 Only the publish job receives `contents: write`, using `GITHUB_TOKEN`. No personal token is required. An organization may need to enable Actions and Release creation. Release descriptions come from [CHANGELOG.md](CHANGELOG.md): the matching version section takes priority, otherwise the tagged commit’s nonempty `Unreleased` section is used. The workflow validates this before building and reuses it when creating the Release. Packages are currently unsigned.
 

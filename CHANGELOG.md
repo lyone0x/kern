@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Allow manual release recovery for existing version tags, using the same tagged commit for builds, artifacts and release notes.
+
 ## [0.1.0]
 
 ### Added

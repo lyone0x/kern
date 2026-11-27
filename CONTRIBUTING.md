@@ -68,10 +68,10 @@ npm --prefix frontend run dev
 
 ## 推送 tag 自动发布
 
-[Windows Release 工作流](.github/workflows/release.yml) 在推送 `v*` tag 时启动，版本必须为 `v0.1.0` 或 `v0.1.0-rc.1` 这样的 SemVer（Windows MSI 范围为 `255.255.65535`，不接受 `+build`）。它构建 tag 指向的提交，统一注入 GUI、CLI/MCP、关于浮层、Windows 版本资源与包名，无需手工修改多个版本常量。
+[Windows Release 工作流](.github/workflows/release.yml) 在推送 `v*` tag 时启动，也支持手动运行已有 tag。版本必须为 `v0.1.0` 或 `v0.1.0-rc.1` 这样的 SemVer（Windows MSI 范围为 `255.255.65535`，不接受 `+build`）。工作流先将 tag 解析为固定 commit，构建与发布都检出该 commit，统一注入 GUI、CLI/MCP、关于浮层、Windows 版本资源与包名。
 
 1. 将源码、`.github/`、`scripts/`、`skills/`、`guide/`、`integrations/` 和锁文件提交到仓库。`dist/`、`release/`、测试运行数据不提交。
-2. 推送提交，再创建并推送 tag：
+2. 先推送分支，让工作流文件到达远程，再单独推送 tag：
 
    ```sh
    git push origin main
@@ -81,6 +81,8 @@ npm --prefix frontend run dev
 
 3. 在 GitHub Actions 查看 `Windows Release`。Windows runner 先执行静态/单元检查、真实 WebView2 桌面与 CLI/MCP 回归，再构建发行版和检验包；任何一步失败均不发布。
 4. 成功后自动创建对应 tag 的 Release，上传 `kern.exe`、`kern-cli.exe`、`Kern-<version>-windows-amd64-portable.zip`、正式版 MSI、`LICENSE` 和 `.sha256`。RC 等版本自动标记为 prerelease。上传完成前保持 draft；重跑可继续未发布的 draft，已公开的版本不覆写，修正应使用新 tag。
+
+若 tag 已存在但 Actions 没有运行记录，先确保默认分支包含上述工作流，然后打开 **Actions → Windows Release → Run workflow**，分支选 `main`，`tag` 填 `v0.1.0`（或要补发的已有版本）。手动运行会构建该 tag 的源码及 Changelog，不会使用 `main` 的应用代码。无需删除或重打 tag。已有失败运行可以用 **Re-run failed jobs** 重试；已公开的 Release 仍不能覆盖。tag 推送成功不代表构建已经执行，应以 Actions 中的运行记录为准。
 
 仅发布 job 获得 `contents: write`，使用仓库自带 `GITHUB_TOKEN`，无需增加个人 token。若组织禁用 Actions 或禁止其创建 Release，需要仓库管理员开放对应权限。安装包未作代码签名。Release 正文来自 [CHANGELOG.md](CHANGELOG.md)：优先提取与 tag 同名的版本段，没有时使用该 tag 快照中的非空 `Unreleased`。工作流在构建前验证条目，并在发布时复用。
 

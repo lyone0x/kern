@@ -1,19 +1,46 @@
 name: Windows Release
+run-name: Windows Release · ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing version tag to build and publish (for example v0.1.0)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.target.outputs.tag }}
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      # Manual recovery uses the workflow on main. Resolve the requested tag
+      # here so build and publish never accidentally release main's source.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve tagged source
+        id: target
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: node scripts/release-target.mjs
+
   build:
+    needs: source
     runs-on: windows-2022
     timeout-minutes: 45
     defaults:
@@ -23,10 +50,11 @@ jobs:
       CGO_ENABLED: '0'
       GOTOOLCHAIN: local
       NODE_ENV: development
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ needs.source.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
@@ -75,7 +103,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release MCP regression failed' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: windows-${{ github.ref_name }}
+          name: windows-${{ needs.source.outputs.tag }}
           path: release/*
           if-no-files-found: error
           retention-days: 14
@@ -83,12 +111,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: diagnostics-${{ github.ref_name }}
+          name: diagnostics-${{ github.run_id }}
           path: frontend/test-results/
           if-no-files-found: ignore
 
   publish:
-    needs: build
+    needs: [source, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -96,14 +124,15 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: windows-${{ github.ref_name }}
+          name: windows-${{ needs.source.outputs.tag }}
           path: release
       - name: Publish verified assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
         run: node scripts/publish-release.mjs
