@@ -1,0 +1,72 @@
+{
+  "version": "0.1.0",
+  "environment": {
+    "os": "Windows 11 x64 build 26100",
+    "processor": "Intel Core Ultra 7 255H",
+    "ramApproxGB": 32,
+    "webview2Major": 158,
+    "nativeDpi": 192
+  },
+  "releaseRun": {
+    "coldInteractiveMs": 1585.5894,
+    "secondReadyMs": 412.68980000000005,
+    "privateWorkingSetBytes": 192102400,
+    "totalWorkingSetBytes": 494374912,
+    "processes": 7,
+    "tabs": 3,
+    "runs": 1,
+    "cliMs": {
+      "read": [
+        338.83,
+        368.5,
+        330.66,
+        298.99,
+        316.92
+      ],
+      "outline": [
+        280.95,
+        354.81,
+        314.85,
+        297.25,
+        270.5
+      ],
+      "patch": [
+        309.88,
+        389.25,
+        268.34,
+        289.54,
+        294.4
+      ]
+    }
+  },
+  "editorRun": {
+    "largeBytes": 642013,
+    "largeLines": 6002,
+    "largeClickMs": [
+      41.8,
+      29.9,
+      28.4
+    ],
+    "quick10000Ms": [
+      12.2,
+      12,
+      9.9,
+      10.2,
+      10.6
+    ],
+    "full256Ms": [
+      97.5,
+      81.4,
+      147.9
+    ],
+    "host": "Development desktop with production frontend and local CDP"
+  },
+  "targets": {
+    "startupMs": 350,
+    "privateWorkingSetMB": 120,
+    "largeOpenMsExclusive": 50,
+    "quickOpenMs": 15,
+    "firstFullTextMs": 150,
+    "cliMs": 30
+  }
+}

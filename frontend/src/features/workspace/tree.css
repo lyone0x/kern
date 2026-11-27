@@ -1,0 +1,7 @@
+.tree-inline-row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; }
+.tree-inline-row input { width: 100%; min-width: 0; height: 24px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--popup); color: var(--text); }
+.tree-inline-row input[aria-invalid=true] { border-color: var(--error); }
+.tree-operation-error { color: var(--error); padding: 4px 8px; overflow-wrap: anywhere; font-size: 11px; }
+.tree-operation-error button { margin-left: 6px; color: var(--accent); }
+.tree-chevron-open { transform: rotate(90deg); }
+.tree-root:has([data-popover-surface]) .root-menu { opacity: 1; }

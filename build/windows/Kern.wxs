@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Kern" Language="1033" Version="$(var.Version)" Manufacturer="Kern" UpgradeCode="7CA3566E-D5FB-4892-A55D-B251CAFF3A15">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Kern is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <!-- Maintenance runs without the initial command line. Restore the original
+         folder before costing, including when uninstalling from Apps & Features. -->
+    <Property Id="INSTALLFOLDER" Secure="yes"><RegistrySearch Id="PreviousInstallDir" Root="HKCU" Key="Software\Kern\Installer" Name="InstallDir" Type="raw" Win64="yes"/></Property>
+    <Directory Id="TARGETDIR" Name="SourceDir"><Directory Id="LocalAppDataFolder"><Directory Id="INSTALLFOLDER" Name="Kern">
+      <Component Id="Desktop" Guid="0C632E79-DBF2-4558-962E-ECC7177E89FF" Win64="yes">
+        <File Id="DesktopExe" Name="kern.exe" Source="$(var.Dist)\kern.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Kern\Installer" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+      </Component>
+      <Component Id="Console" Guid="5F83BF56-AA44-4302-82A9-00E89EDBFD70" Win64="yes">
+        <File Id="ConsoleExe" Name="kern-cli.exe" Source="$(var.Dist)\kern-cli.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Kern\Installer" Name="Console" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="ProjectLicense" Guid="CDA37C21-566F-4EB1-A3AB-0D00E464E385" Win64="yes">
+        <File Id="LicenseFile" Name="LICENSE" Source="$(var.PublicSource)\LICENSE" />
+        <RegistryValue Root="HKCU" Key="Software\Kern\Installer" Name="License" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Directory Id="SkillsFolder" Name="skills"><Directory Id="KernSkillFolder" Name="kern">
+        <Component Id="AgentSkill" Guid="1E4EE210-11AD-4749-AAB7-8307365FF1D1" Win64="yes">
+          <File Id="SkillEnglish" Name="SKILL.md" Source="$(var.PublicSource)\skills\kern\SKILL.md" />
+          <File Id="SkillChinese" Name="SKILL.zn.md" Source="$(var.PublicSource)\skills\kern\SKILL.zn.md" />
+          <RegistryValue Root="HKCU" Key="Software\Kern\Installer" Name="Skill" Type="integer" Value="1" KeyPath="yes" />
+          <RemoveFolder Id="RemoveKernSkill" On="uninstall" />
+          <RemoveFolder Id="RemoveSkills" Directory="SkillsFolder" On="uninstall" />
+        </Component>
+      </Directory></Directory>
+      <Directory Id="GuidesFolder" Name="guide">
+        <Component Id="PublicGuides" Guid="9AA73403-1AAA-4C16-8D4A-36B66A4259D3" Win64="yes">
+          <File Id="AgentSetup" Name="AGENT_SETUP.md" Source="$(var.PublicSource)\guide\AGENT_SETUP.md" />
+          <File Id="ReleaseNotes" Name="RELEASE_NOTES.md" Source="$(var.PublicSource)\guide\RELEASE_NOTES.md" />
+          <File Id="AgentSetupEnglish" Name="AGENT_SETUP.en.md" Source="$(var.PublicSource)\guide\AGENT_SETUP.en.md" />
+          <File Id="ReleaseNotesEnglish" Name="RELEASE_NOTES.en.md" Source="$(var.PublicSource)\guide\RELEASE_NOTES.en.md" />
+          <RegistryValue Root="HKCU" Key="Software\Kern\Installer" Name="Guides" Type="integer" Value="1" KeyPath="yes" />
+          <RemoveFolder Id="RemoveGuides" On="uninstall" />
+        </Component>
+      </Directory>
+      <Directory Id="IntegrationsFolder" Name="integrations">
+        <Component Id="AgentInstaller" Guid="5D55E01B-01CE-46C9-824B-C4BB690AA348" Win64="yes">
+          <File Id="InstallAgent" Name="install-agent.ps1" Source="$(var.PublicSource)\integrations\install-agent.ps1" />
+          <RegistryValue Root="HKCU" Key="Software\Kern\Installer" Name="Integration" Type="integer" Value="1" KeyPath="yes" />
+          <RemoveFolder Id="RemoveIntegrations" On="uninstall" />
+        </Component>
+      </Directory>
+      <!-- Register an Open With candidate, not the .md default or protected UserChoice. -->
+      <Component Id="MarkdownAssociation" Guid="BE5F5FD9-26B0-465A-A39E-FBD9EC4A34C5" Win64="yes">
+        <RegistryKey Root="HKCU" Key="Software\Classes\Kern.Markdown">
+          <RegistryValue Type="string" Value="Kern Markdown document" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]kern.exe&quot;,0" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]kern.exe&quot; &quot;%1&quot;" KeyPath="yes" />
+        </RegistryKey>
+        <RegistryValue Root="HKCU" Key="Software\Classes\.md\OpenWithProgids" Name="Kern.Markdown" Type="string" Value="" />
+      </Component>
+    </Directory></Directory></Directory>
+    <Feature Id="Core" Title="Kern" Level="1" Absent="disallow"><ComponentRef Id="Desktop"/><ComponentRef Id="Console"/><ComponentRef Id="ProjectLicense"/><ComponentRef Id="AgentSkill"/><ComponentRef Id="PublicGuides"/><ComponentRef Id="AgentInstaller"/></Feature>
+    <Feature Id="OpenWith" Title="Offer Kern in Open With for Markdown" Level="1"><ComponentRef Id="MarkdownAssociation"/></Feature>
+  </Product>
+</Wix>

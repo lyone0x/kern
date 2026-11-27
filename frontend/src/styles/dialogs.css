@@ -1,0 +1,26 @@
+.search-popover { width: min(320px, calc(100vw - 12px)); overflow: hidden; }
+.search-popover.full-search { width: min(520px, calc(100vw - 12px)); }
+.search-input-row { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; }
+.search-input-row > svg { color: var(--text-muted); }
+.search-input-row input { min-width: 0; flex: 1; height: 100%; font-size: 12px; background: transparent; border: none; outline: none; }
+.search-input-row input:focus-visible { outline: none; }
+.search-input-row input::placeholder { color: var(--text-muted); }
+.search-escape { font: 10px 'JetBrains Mono', monospace; color: var(--text-muted); padding: 2px 0 2px 4px; }
+.search-results { max-height: min(280px, calc(var(--radix-popover-content-available-height) - 70px)); overflow-y: auto; border-top: 1px solid var(--border-subtle); margin-top: 4px; padding-top: 4px; }
+.search-result { width: 100%; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; border-radius: 4px; text-align: left; }
+.search-result > svg { color: var(--text-muted); }
+.search-result[aria-selected=true] { background: var(--tinted-tab); color: var(--accent); }
+.search-result[aria-selected=true] > svg { color: var(--accent); }
+.result-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.full-result .result-name { flex: 0 1 135px; }
+.result-line { flex-shrink: 0; color: var(--text-muted); font: 10px 'JetBrains Mono', monospace; }
+.result-preview { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11.5px; }
+.search-result mark { background: var(--find-hl); color: var(--text); padding: 0 1px; }
+.search-message { height: 28px; display: flex; align-items: center; padding: 0 8px; color: var(--text-muted); font-size: 11px; }
+.about-popover { width: 224px; }
+.about-brand > span { margin-left: auto; color: var(--text-muted); font-size: 10px; }
+.editor-banner > .banner-meta { flex: none; min-width: 0; font-size: 10px; }
+.font-size-row > span { margin-right: auto; }
+.font-size-row button { height: 26px; min-width: 24px; border-radius: 4px; }
+.font-size-row button:not(:disabled):hover { background: var(--hover); }
+.font-size-row output { min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }

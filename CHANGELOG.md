@@ -1,0 +1,43 @@
+# Changelog
+
+## [Unreleased]
+
+## [0.1.0]
+
+### Added
+
+- Windows desktop Markdown editor with editable preview and source modes, light/dark themes, resizable sidebars and saved reading preferences.
+- Multiple workspace folders, standalone document tabs, session restore, inline file management and recycle-bin deletion.
+- Atomic saves, autosave, external-change protection, UTF-8 BOM and line-ending preservation, and source-mode protection for frontmatter.
+- Tables, tasks, code blocks, math, Mermaid, cleaned rich-text paste and local image imports stored beside each document.
+- Cross-folder quick open and full-text search, document outline navigation, and in-document find and replace.
+- Section-level CLI and Stdio MCP tools with workspace authorization, version checks, online desktop routing and offline execution.
+- Agent proposals for unsaved documents, a separate observation space, pause controls and version-checked rollback.
+- Portable ZIP and per-user MSI distributions, tag-triggered GitHub Releases, Skill installation for Codex/Claude Code/Pi, and Apache-2.0 licensing.
+- English and Chinese user guides, measured performance baselines, and a Changelog shared with the release workflow.
+
+### Updated
+
+- Use the current K logo with dedicated full-size and small-size assets; keep historical prototypes separate from active source.
+- Make the README an English-first product entry with a separate Chinese page, simple language links, desktop screenshots and theme-aware diagrams.
+- Organize quick start into installation, CLI/Skill and MCP steps; move benchmarks and technical detail into guides and use a compact contribution/license footer.
+- Include the project license and both English/Chinese setup guides in distributions, with a separate license asset for executable downloads.
+
+### Fixed
+
+- Reopening a saved document reuses its existing tab and preserves pending human edits.
+- Save commit and retry paths recheck external file changes before replacement, avoiding an overwrite based on an outdated version.
+- Canceled native save dialogs preserve unsaved content without reporting a save failure.
+- Search popover transitions preserve the new focus; delayed search jumps cannot take focus after leaving a document.
+- Large documents switch to source mode after saving, while text entered during the save remains in the draft.
+- Image imports preserve document ownership across tab switches and prevent temporary image references from being saved or restored by undo.
+- Mermaid diagrams load in the WebView2 desktop host; sidebar resizing follows the final pointer position.
+- MCP cancellation propagates to desktop dispatch before uncommitted writes; subsequent calls remain usable.
+- MSI uninstall removes installed files from custom directories while preserving notes, application data and personal Agent configuration.
+
+### Improved
+
+- Deliver early full-text matches without waiting for the entire scan; canceled queries cannot replace newer results.
+- Load editors on demand and defer large-file syntax work so immediate typing and undo remain responsive.
+- Restore sessions and editor views with safeguards for late reads, file moves, external refreshes and composition input.
+- Verify distribution payloads, version resources, checksums and real desktop/CLI/MCP entry points before automated publishing.
