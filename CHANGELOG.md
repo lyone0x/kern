@@ -6,6 +6,8 @@
 
 - Allow manual release recovery for existing version tags, using the same tagged commit for builds, artifacts and release notes.
 - Use canonical Windows CI temporary paths to prevent short-name aliases from breaking authorization and workspace regression tests.
+- Preserve LF line endings during Windows release checkout so unchanged Go dependency checksums pass the tidy check.
+- Isolate Windows PowerShell test modules from PowerShell Core so Agent backup and package extraction checks use compatible .NET APIs.
 
 ## [0.1.0]
 
