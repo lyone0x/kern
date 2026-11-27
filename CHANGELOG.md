@@ -5,6 +5,7 @@
 ### Fixed
 
 - Allow manual release recovery for existing version tags, using the same tagged commit for builds, artifacts and release notes.
+- Use canonical Windows CI temporary paths to prevent short-name aliases from breaking authorization and workspace regression tests.
 
 ## [0.1.0]
 
