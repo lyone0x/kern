@@ -14,6 +14,7 @@ public static class KernInstallerWindow {
  [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder s,int n);
  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32")] static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32")] static extern int GetDlgCtrlID(IntPtr h);
  [DllImport("user32")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,string l);
  [DllImport("user32",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] static extern IntPtr SendNumber(IntPtr h,uint m,IntPtr w,IntPtr l);
@@ -25,17 +26,21 @@ public static class KernInstallerWindow {
  [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h,out Rect r);
  [DllImport("user32")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
  public struct Rect {public int Left,Top,Right,Bottom;}
- public class Control { public long Handle; public string Text,Class; public bool Enabled; }
- static Control Read(IntPtr h){var text=new StringBuilder(4096);var type=new StringBuilder(128);GetWindowText(h,text,text.Capacity);GetClassName(h,type,type.Capacity);return new Control {Handle=h.ToInt64(),Text=text.ToString(),Class=type.ToString(),Enabled=IsWindowEnabled(h)};}
+ public class Control { public long Handle; public int Id; public string Text,Class; public bool Enabled; }
+ static Control Read(IntPtr h){var text=new StringBuilder(4096);var type=new StringBuilder(128);GetWindowText(h,text,text.Capacity);GetClassName(h,type,type.Capacity);return new Control {Handle=h.ToInt64(),Id=GetDlgCtrlID(h),Text=text.ToString(),Class=type.ToString(),Enabled=IsWindowEnabled(h)};}
  public static Control[] Windows(uint pid){var rows=new List<Control>();EnumWindows((h,p)=>{uint owner;GetWindowThreadProcessId(h,out owner);if(owner==pid&&IsWindowVisible(h))rows.Add(Read(h));return true;},IntPtr.Zero);return rows.ToArray();}
  public static Control[] Controls(IntPtr parent){var rows=new List<Control>();EnumChildWindows(parent,(h,p)=>{if(IsWindowVisible(h))rows.Add(Read(h));return true;},IntPtr.Zero);return rows.ToArray();}
 }
 '@
-function Get-InstallerControls([Diagnostics.Process]$Process) {
+function Get-InstallerControls([Diagnostics.Process]$Process,[switch]$EnabledWindowsOnly) {
   $Process.Refresh()
   if($Process.HasExited){return @()}
   $rows=@()
-  foreach($window in [KernInstallerWindow]::Windows($Process.Id)){$rows+=@([KernInstallerWindow]::Controls([IntPtr]$window.Handle))}
+  foreach($window in [KernInstallerWindow]::Windows($Process.Id)){
+    # A modal MessageBox disables its owner. Its child buttons can still report
+    # enabled individually; do not act on those underlying page controls.
+    if(!$EnabledWindowsOnly -or $window.Enabled){$rows+=@([KernInstallerWindow]::Controls([IntPtr]$window.Handle))}
+  }
   return $rows
 }
 function Wait-InstallerText([Diagnostics.Process]$Process,[string]$Pattern,[int]$TimeoutSeconds=20) {
@@ -48,15 +53,32 @@ function Wait-InstallerText([Diagnostics.Process]$Process,[string]$Pattern,[int]
   } while($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds)
   throw "Installer did not show '$Pattern'. Controls: $($rows.Text -join ' | ')"
 }
-function Click-Installer([Diagnostics.Process]$Process,[string]$Pattern) {
-  foreach($window in [KernInstallerWindow]::Windows($Process.Id)){[void][KernInstallerWindow]::ShowWindowAsync([IntPtr]$window.Handle,9)}
-  Start-Sleep -Milliseconds 200
-  $buttons=@(Get-InstallerControls $Process | Where-Object {$_.Class -eq 'Button' -and $_.Enabled -and $_.Text -match $Pattern})
-  if($buttons.Count -ne 1){throw "Expected one enabled installer button '$Pattern'; found $($buttons.Count)"}
-  # Native MSI/NSIS controls do not consistently expose UIA Invoke. Send
-  # pointer messages to this known child HWND without moving the user's mouse.
+function Click-Installer {
+  [CmdletBinding(DefaultParameterSetName='Text')]
+  param(
+    [Parameter(Mandatory,Position=0)][Diagnostics.Process]$Process,
+    [Parameter(Mandatory,Position=1,ParameterSetName='Text')][string]$Pattern,
+    [Parameter(Mandatory,ParameterSetName='Id')][int]$Id,
+    [int]$TimeoutSeconds=20
+  )
+  $clock=[Diagnostics.Stopwatch]::StartNew();$buttons=@()
+  do {
+    $rows=@(Get-InstallerControls $Process -EnabledWindowsOnly)
+    $buttons=@($rows|Where-Object {$_.Class -eq 'Button' -and $_.Enabled -and $(if($PSCmdlet.ParameterSetName -eq 'Id'){$_.Id -eq $Id}else{$_.Text -match $Pattern})})
+    if($buttons.Count -eq 1){break}
+    if($buttons.Count -gt 1){throw "Ambiguous enabled installer button: ID=$Id, pattern='$Pattern'"}
+    if($Process.HasExited){throw "Installer exited before button ID=$Id, pattern='$Pattern'"}
+    Start-Sleep -Milliseconds 100
+  }while($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+  if($buttons.Count -ne 1){throw "Missing enabled installer button: ID=$Id, pattern='$Pattern'. Controls: $($rows|ForEach-Object {'{0}={1}' -f $_.Id,$_.Text})"}
+  # IDYES/IDNO/IDOK/IDCANCEL are stable across Windows display languages.
+  # Restrict every action to one enabled button in this process's active dialog.
   $handle=[IntPtr]$buttons[0].Handle;$point=[IntPtr](10 -bor (10 -shl 16))
   if(![KernInstallerWindow]::PostMessage($handle,0x0201,[IntPtr]1,$point) -or ![KernInstallerWindow]::PostMessage($handle,0x0202,[IntPtr]::Zero,$point)){throw 'Cannot click owned installer control'}
+}
+function Confirm-InstallerCancellation([Diagnostics.Process]$Process,[int]$TimeoutSeconds=20) {
+  # MessageBox button labels follow Windows, not the NSIS language selection.
+  Click-Installer $Process -Id 6 -TimeoutSeconds $TimeoutSeconds
 }
 function Save-InstallerImage([Diagnostics.Process]$Process,[string]$File) {
   # Native wizards replace HWNDs between pages. Wait for one stable dialog;

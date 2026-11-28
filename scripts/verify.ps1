@@ -16,6 +16,7 @@ try {
   Run npm.cmd @('--prefix','frontend','run','typecheck')
   Run npm.cmd @('--prefix','frontend','test')
   Run node @('--test','scripts/release-version.test.mjs','scripts/release-target.test.mjs','scripts/changelog.test.mjs','scripts/publish-release.test.mjs')
+  Run powershell.exe @('-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/test-installer-controls.ps1')
   Run node @('scripts/test-agent-install.mjs')
   if ($Desktop) {
     # Single-user IPC: desktop tests must be sequential, each owns its data/profile.

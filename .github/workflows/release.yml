@@ -64,6 +64,23 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
+      # Verification fixes must also apply when recovering an existing tag.
+      # Fetch only test files at the immutable commit that supplied this workflow;
+      # never copy them over the tagged application/build/package source.
+      - name: Check out native installer verification tools
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-verification
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/test-installer.ps1
+            /scripts/test-installer-controls.ps1
+            /scripts/test-support/installer-window.ps1
+            /scripts/test-support/installer-dialog.ps1
+            /scripts/test-support/msi-isolation.ps1
+            /scripts/test-support/msi.ps1
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.26.5' # Same toolchain as the local release validation
@@ -100,6 +117,12 @@ jobs:
           choco install webview2-runtime --yes --no-progress
           if ($LASTEXITCODE -notin @(0, 1641, 3010)) { throw 'WebView2 installation failed' }
           $global:LASTEXITCODE = 0
+      - name: Native installer controls across Windows languages
+        run: |
+          Write-Output "Application/installer source: ${{ needs.source.outputs.sha }}"
+          Write-Output "Native verification tools: ${{ github.workflow_sha }}"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-installer-controls.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer control regression failed' }
       - name: Build development host for real desktop checks
         run: ./scripts/build.ps1 -Development -Version $env:KERN_VERSION
       - name: Unit, static and desktop regression tests
@@ -128,7 +151,7 @@ jobs:
             $legacyWix = ./scripts/install-wix.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'legacy-wix')
             $legacyMsi = Join-Path $env:RUNNER_TEMP 'legacy-kern.msi'
             ./scripts/test-support/build-legacy-msi.ps1 -Output $legacyMsi -WixBin $legacyWix
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-installer.ps1 -Setup "release/Kern-$($packageVersion.version)-windows-amd64-setup.exe" -OldMsi $legacyMsi -Interactive
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-installer.ps1 -SourceRoot $env:GITHUB_WORKSPACE -Setup "release/Kern-$($packageVersion.version)-windows-amd64-setup.exe" -OldMsi $legacyMsi -Interactive
             if ($LASTEXITCODE -ne 0) { throw 'Interactive installer verification failed' }
           }
           node scripts/test-agent-install.mjs

@@ -1,9 +1,15 @@
 # Real EXE install/upgrade/uninstall. Identity and shell destinations are isolated
 # at compile time; visible name remains Kern. No personal installation is changed.
-param([Parameter(Mandatory)][string]$Setup,[string]$Nsis=$env:KERN_NSIS,[string]$OldMsi,[switch]$Interactive)
+param(
+  [Parameter(Mandatory)][string]$Setup,[string]$Nsis=$env:KERN_NSIS,[string]$OldMsi,[switch]$Interactive,
+  # Manual release recovery can use newer tests against an unchanged tag.
+  # Only this source root supplies compiler scripts, artwork and package inputs.
+  [string]$SourceRoot
+)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
-$root=Split-Path -Parent $PSScriptRoot
+if(!$SourceRoot){$SourceRoot=Split-Path -Parent $PSScriptRoot}
+$root=(Resolve-Path -LiteralPath $SourceRoot).Path
 . (Join-Path $PSScriptRoot 'test-support/installer-window.ps1')
 . (Join-Path $PSScriptRoot 'test-support/msi-isolation.ps1')
 $Setup=(Resolve-Path -LiteralPath $Setup).Path
@@ -58,7 +64,7 @@ function Assert-Installed {
     $link=$wsh.CreateShortcut($p)
     if($link.TargetPath -ne (Join-Path $app 'kern.exe') -or $link.IconLocation -notlike '*kern.exe,0'){throw 'Shortcut target or icon differs'}
   }
-  & node (Join-Path $PSScriptRoot 'test-support/check-setup-icons.mjs') $exe (Join-Path $app 'uninstall.exe')
+  & node (Join-Path $root 'scripts/test-support/check-setup-icons.mjs') $exe (Join-Path $app 'uninstall.exe')
   if($LASTEXITCODE -ne 0){throw 'Installer/uninstaller branding failed'}
 }
 function Seed-Data {
@@ -121,7 +127,7 @@ function Uninstall([switch]$Visible) {
 try {
   Expand-Archive -LiteralPath $zip -DestinationPath $payload
   Remove-Item -LiteralPath (Join-Path $payload 'portable.flag')
-  & (Join-Path $PSScriptRoot 'build-installer.ps1') -Payload $payload -Output $exe -Version $version -Nsis $Nsis -TestScope $scope -TestShellRoot $shell -LegacyUpgrade $upgrade
+  & (Join-Path $root 'scripts/build-installer.ps1') -Payload $payload -Output $exe -Version $version -Nsis $Nsis -TestScope $scope -TestShellRoot $shell -LegacyUpgrade $upgrade
   if($Interactive){
     $process=Start-Process $exe -ArgumentList "/D=$app" -PassThru
     $null=Wait-InstallerText $process 'select a language'
@@ -132,10 +138,10 @@ try {
     $chinese=if($languages[0] -eq 'English'){1}else{0}
     [KernInstallerWindow]::SelectCombo([IntPtr]$combo[0].Handle,$chinese)
     Save-InstallerImage $process (Join-Path $report 'language-selection.png')
-    Click-Installer $process '^OK$|^\u786e\u5b9a$'
+    Click-Installer $process -Id 1
     $null=Wait-InstallerText $process '\u6b22\u8fce'
     $second=Run-Setup '1033' -Silent;Wait-Exit $second 1618
-    Click-Installer $process '\u53d6\u6d88';$null=Wait-InstallerText $process '^\u662f';Click-Installer $process '^\u662f';Wait-Exit $process 1
+    Click-Installer $process -Id 2;Confirm-InstallerCancellation $process;Wait-Exit $process 1
     if((Test-Path $reg) -or (Test-Path $app)){throw 'Cancelled installer changed state'}
     Write-Output 'PASS visible cancel: Kern title, Chinese language, no files or registry'
   }
@@ -181,7 +187,11 @@ try {
   $ok=$true
 }finally{
   if($process -and !$process.HasExited){
-    try {Click-Installer $process 'Cancel|\u53d6\u6d88';Start-Sleep -Milliseconds 250;Click-Installer $process '^Yes|^&Yes|^\u662f'}catch{}
+    try {
+      $yes=@(Get-InstallerControls $process -EnabledWindowsOnly|Where-Object {$_.Class -eq 'Button' -and $_.Id -eq 6 -and $_.Enabled})
+      if(!$yes.Count){Click-Installer $process -Id 2 -TimeoutSeconds 3}
+      Confirm-InstallerCancellation $process -TimeoutSeconds 3
+    }catch{}
     if(!$process.WaitForExit(3000)){$process.Kill();$process.WaitForExit()}
   }
   Close-App
