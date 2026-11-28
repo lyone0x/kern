@@ -13,7 +13,7 @@ Either connection works on its own; you can also install both. They share worksp
 
 ## Install the Skill
 
-### From the portable ZIP or MSI
+### From the portable ZIP or EXE installer
 
 Open PowerShell in the Kern installation directory and run:
 
@@ -122,6 +122,6 @@ If the desktop and CLI see different notes, check whether they use different ins
 - After upgrading Kern, rerun the installer from the new distribution. Use `-Force` when skill content or executable paths change.
 - To remove the Skill, delete `kern/` from the chosen agent's skill directory. Keep or remove adjacent `kern-backup-*.zip` files as needed. This does not remove Kern or notes.
 - Remove MCP through the client: `codex mcp remove kern`, `claude mcp remove --scope user kern`, or `pi mcp remove kern`.
-- MSI uninstall leaves personal agent configuration alone. Remove stale connections after uninstalling Kern.
+- Running `uninstall.exe` leaves personal agent configuration alone. Remove stale connections after uninstalling Kern.
 
 References: [Agent Skills](https://agentskills.io/specification), [Codex Skills](https://developers.openai.com/codex/skills), [Codex MCP](https://developers.openai.com/codex/mcp), [Claude Code Skills](https://code.claude.com/docs/en/skills), [Claude Code MCP](https://code.claude.com/docs/en/mcp). Client entry points can change between versions; consult the installed client's help.

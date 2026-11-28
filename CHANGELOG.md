@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Updated
+
+- Replace the MSI download with a Windows EXE installer and portable ZIP; both include the desktop app, CLI, license and Agent setup.
+- Provide English and Simplified Chinese setup, Start menu and desktop shortcuts, and an independent `uninstall.exe` in the installation directory.
+- Migrate older MSI installations without duplicate application entries, preserving the installation folder, notes and settings.
+- Keep only the latest published version by deleting older Releases and their attachments after the replacement is verified; preserve Git tags and source history.
+
 ### Fixed
 
+- Show clear installation progress, completion and launch controls; keep test identities out of the visible product name.
+- Display Kern icons in setup, uninstall, shortcuts and the Windows application list used by uninstall tools.
+- Protect running editors from replacement, reject downgrades, and preserve notes and settings when uninstalling.
 - Allow manual release recovery for existing version tags, using the same tagged commit for builds, artifacts and release notes.
 - Use canonical Windows CI temporary paths to prevent short-name aliases from breaking authorization and workspace regression tests.
 - Preserve LF line endings during Windows release checkout so unchanged Go dependency checksums pass the tidy check.

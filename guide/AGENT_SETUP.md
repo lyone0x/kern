@@ -2,7 +2,7 @@
 
 [English](AGENT_SETUP.en.md) | [简体中文](AGENT_SETUP.md)
 
-Kern 当前支持 Windows 10/11 x64。先安装 MSI 或解压便携 ZIP，启动 `kern.exe`，在侧边栏添加允许 Agent 使用的笔记目录。保持 `kern.exe` 与 `kern-cli.exe` 在同一目录。程序、Skill 和 MCP 各负责一件事：
+Kern 当前支持 Windows 10/11 x64。先运行 EXE 安装器或解压便携 ZIP，启动 `kern.exe`，在侧边栏添加允许 Agent 使用的笔记目录。保持 `kern.exe` 与 `kern-cli.exe` 在同一目录。程序、Skill 和 MCP 各负责一件事：
 
 | 方式 | Agent 如何知道怎样用 | 适合的客户端 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Kern 当前支持 Windows 10/11 x64。先安装 MSI 或解压便携 ZIP，启动
 
 ## 安装 Skill
 
-**已有便携包或 MSI（推荐）**：在安装目录打开 PowerShell，执行：
+**已有便携包或 EXE 安装包（推荐）**：在安装目录打开 PowerShell，执行：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-agent.ps1 -Agent codex
@@ -116,6 +116,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-a
 - 更新 Kern 后，在新发行目录重新运行脚本；技能内容变化或路径变化时用 `-Force`。
 - 移除技能只需删除对应 Agent 技能目录中的 `kern/`；需要时保留或清理旁边的 `kern-backup-*.zip`。这不删除 Kern 或笔记。
 - 移除 MCP 使用对应客户端的服务管理入口；Codex 是 `codex mcp remove kern`，Claude Code 是 `claude mcp remove --scope user kern`，Pi 是 `pi mcp remove kern`。
-- MSI 卸载不触碰 Agent 的个人配置；卸载 Kern 后按上面步骤移除失效接入。
+- 运行 `uninstall.exe` 不触碰 Agent 的个人配置；卸载 Kern 后按上面步骤移除失效接入。
 
 技能与客户端约定参考：[Agent Skills](https://agentskills.io/specification)、[Codex Skills](https://developers.openai.com/codex/skills)、[Codex MCP](https://developers.openai.com/codex/mcp)、[Claude Code Skills](https://code.claude.com/docs/en/skills)、[Claude Code MCP](https://code.claude.com/docs/en/mcp)。客户端版本可能改变入口，以其当前帮助为准。

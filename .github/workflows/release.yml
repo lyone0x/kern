@@ -110,15 +110,27 @@ jobs:
           ./scripts/verify.ps1 -Desktop
       - name: Build release executables
         run: ./scripts/build.ps1 -Version $env:KERN_VERSION
-      - name: Prepare WiX and package
+      - name: Prepare NSIS and package
         run: |
-          $env:KERN_WIX_BIN = ./scripts/install-wix.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'kern-wix')
+          $compiler = ./scripts/install-nsis.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'kern-nsis')
+          $env:KERN_NSIS = $compiler
+          "KERN_NSIS=$compiler" >> $env:GITHUB_ENV
           ./scripts/package.ps1 -Version $env:KERN_VERSION
       - name: Verify shipped files and console entry points
         run: |
           $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
           node scripts/test-release.mjs --package-only
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
+          $packageVersion = node scripts/release-version.mjs $env:KERN_VERSION | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve installer test version' }
+          if (-not $packageVersion.prerelease) {
+            # WiX is used only to reproduce the original v0.1.0 upgrade source.
+            $legacyWix = ./scripts/install-wix.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'legacy-wix')
+            $legacyMsi = Join-Path $env:RUNNER_TEMP 'legacy-kern.msi'
+            ./scripts/test-support/build-legacy-msi.ps1 -Output $legacyMsi -WixBin $legacyWix
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-installer.ps1 -Setup "release/Kern-$($packageVersion.version)-windows-amd64-setup.exe" -OldMsi $legacyMsi -Interactive
+            if ($LASTEXITCODE -ne 0) { throw 'Interactive installer verification failed' }
+          }
           node scripts/test-agent-install.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Release Agent integration failed' }
           node scripts/test-cli.mjs
@@ -145,6 +157,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    # All versions share one publication lock: a late older build cannot race
+    # a newer release while uploading or deleting historical release assets.
+    concurrency:
+      group: release-publication
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

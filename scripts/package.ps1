@@ -1,5 +1,5 @@
 # Optional distribution step; never copy user settings, notes, logs or WebView profiles.
-param([string]$WixBin = $env:KERN_WIX_BIN, [string]$Version = $env:KERN_VERSION)
+param([string]$Nsis = $env:KERN_NSIS, [string]$Version = $env:KERN_VERSION)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
@@ -18,11 +18,9 @@ try {
   $version = $versionInfo.version
   $product = (Get-Item dist/kern.exe).VersionInfo.ProductVersion
   if ($product -ne $version -or $cliInfo.data.version -ne $version) { throw "Inconsistent built/package versions: $product / $($cliInfo.data.version) / $version" }
-  # MSI compares only numeric MAJOR.MINOR.PATCH. A prerelease MSI could replace
-  # its final release at the same version; offer the portable package instead.
   if (-not $versionInfo.prerelease) {
-    if (-not $WixBin) { $WixBin = Split-Path (Get-Command candle.exe -ErrorAction Stop).Source }
-    $WixBin = (Resolve-Path -LiteralPath $WixBin).Path
+    if (-not $Nsis) { $Nsis = (Get-Command makensis.exe -ErrorAction Stop).Source }
+    $Nsis = (Resolve-Path -LiteralPath $Nsis).Path
   }
   New-Item -ItemType Directory $tmp | Out-Null
   $bundle = Join-Path $tmp 'portable'
@@ -39,22 +37,20 @@ try {
   Compress-Archive -Path (Join-Path $bundle '*') -DestinationPath (Join-Path $tmp "$base-portable.zip")
   $files = @()
   if (-not $versionInfo.prerelease) {
-    & (Join-Path $WixBin 'candle.exe') -nologo -arch x64 "-dVersion=$version" "-dDist=$root\dist" "-dPublicSource=$root" -out "$tmp\kern.wixobj" build/windows/Kern.wxs
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot compile installer definition' }
-    & (Join-Path $WixBin 'light.exe') -nologo -spdb -out "$tmp\$base.msi" "$tmp\kern.wixobj"
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot link installer' }
-    $files += "$base.msi"
+    # portable.flag belongs only in the ZIP. Setup keeps normal AppData storage.
+    Remove-Item -LiteralPath (Join-Path $bundle 'portable.flag')
+    & ./scripts/build-installer.ps1 -Payload $bundle -Output "$tmp/$base-setup.exe" -Version $version -Nsis $Nsis
+    $files += "$base-setup.exe"
   }
-  Copy-Item -LiteralPath dist/kern.exe,dist/kern-cli.exe,LICENSE -Destination $tmp
-  $files += @("$base-portable.zip", 'kern.exe', 'kern-cli.exe', 'LICENSE')
+  $files += "$base-portable.zip"
   $hashes = foreach ($file in $files) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $stream = [IO.File]::OpenRead((Join-Path $tmp $file))
     try { $h = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','').ToLowerInvariant(); "$h  $file" }
     finally { $stream.Dispose(); $sha.Dispose() }
   }
-  # A checksum manifest is also consumed by sha256sum on Unix; CRLF can
-  # otherwise turn the carriage return into part of the payload filename.
+  # Internal build/publish verification only; the manifest is not uploaded to
+  # GitHub Releases. Keep LF so the same bytes can be checked on either OS.
   [IO.File]::WriteAllText((Join-Path $tmp "$base.sha256"), (($hashes -join "`n") + "`n"), [Text.Encoding]::ASCII)
   & node -e "require('node:fs').rmSync('release', { recursive: true, force: true })"
   if ($LASTEXITCODE -ne 0) { throw 'Cannot clean release/' }

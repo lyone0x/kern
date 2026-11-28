@@ -80,6 +80,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Release measurement failed' }
 node scripts/check-performance.mjs release.log editor.log
 ```
 
-`200` 换成真实显示缩放（100、125、150 或 200）；参数只检查缩放，不修改 Windows 设置，两轮保持一致。`make package` 需要 WiX，环境细节见 [构建指南](../CONTRIBUTING.md)。保留全部日志和测试环境，重复完整批次才能得到分布。采集脚本执行成功，并不保证最后的预算检查成功。
+`200` 换成真实显示缩放（100、125、150 或 200）；参数只检查缩放，不修改 Windows 设置，两轮保持一致。`make package` 需要 NSIS，环境细节见 [构建指南](../CONTRIBUTING.md)。保留全部日志和测试环境，重复完整批次才能得到分布。采集脚本执行成功，并不保证最后的预算检查成功。
 
 实现入口：[发行包测量](../scripts/test-release.mjs)、[编辑器与搜索测量](../scripts/measure-editor.mjs)、[逐项预算检查](../scripts/check-performance.mjs)。功能范围见 [发行说明](RELEASE_NOTES.md)。

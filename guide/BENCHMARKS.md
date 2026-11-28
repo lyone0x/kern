@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Release measurement failed' }
 node scripts/check-performance.mjs release.log editor.log
 ```
 
-Replace `200` with the actual monitor scaling (100, 125, 150 or 200); this parameter asserts the scale and does not set it. Use the same scaling for both collectors. Preserve all logs, record the environment, and repeat entire runs if you need a distribution. `make package` requires WiX; see the contribution guide. Measurement collectors can finish successfully while the final budget checker fails.
+Replace `200` with the actual monitor scaling (100, 125, 150 or 200); this parameter asserts the scale and does not set it. Use the same scaling for both collectors. Preserve all logs, record the environment, and repeat entire runs if you need a distribution. `make package` requires NSIS; see the contribution guide. Measurement collectors can finish successfully while the final budget checker fails.
 
 The maintained checks are [release-package measurements](../scripts/test-release.mjs), [editor and search measurements](../scripts/measure-editor.mjs), and the [target evaluation](../scripts/check-performance.mjs). Build and execution instructions are in [CONTRIBUTING.en.md](../CONTRIBUTING.en.md). GUI tests run one at a time with isolated documents and application state. Hardware, OS load, antivirus, storage and WebView2 versions can materially affect results.
 

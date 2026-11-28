@@ -1,4 +1,4 @@
-# Kern 0.1.0
+# Kern release guide
 
 [English](RELEASE_NOTES.en.md) | [简体中文](RELEASE_NOTES.md)
 
@@ -12,7 +12,7 @@ The first public version of Kern targets Windows 10/11 x64 and requires Microsof
 
 ## Install and connect
 
-Extract the portable ZIP and run `kern.exe`. Keep `portable.flag`; configuration is created in the adjacent `data/` directory. Stable versions also offer a per-user MSI. It registers an “Open with” option without changing the default Markdown application. When downloading executables separately, keep the GUI and CLI together.
+Extract the portable ZIP and run `kern.exe`. Keep `portable.flag`; configuration is created in the adjacent `data/` directory. Stable versions provide an EXE installer with English/Simplified Chinese, a folder selector, a Start menu entry and an optional desktop shortcut enabled by default. Launch Kern from the completion page. Setup only installs/upgrades; uninstall with the installed `uninstall.exe` or the system application list. Notes, settings and personal Agent skills are kept. Existing MSI installations migrate with their original folder and data. Markdown “Open with” registration leaves the default application unchanged. Download either the setup EXE or portable ZIP; both include the desktop app, CLI, license and Agent integration files.
 
 Follow [Agent setup](AGENT_SETUP.en.md) to install the Skill or connect MCP. The bundled `integrations/install-agent.ps1` supports Codex, Claude Code and Pi. `skills/kern/SKILL.md` is the active English skill; `SKILL.zn.md` is a Chinese reading reference.
 
