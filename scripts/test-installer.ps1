@@ -12,6 +12,7 @@ if(!$SourceRoot){$SourceRoot=Split-Path -Parent $PSScriptRoot}
 $root=(Resolve-Path -LiteralPath $SourceRoot).Path
 . (Join-Path $PSScriptRoot 'test-support/installer-window.ps1')
 . (Join-Path $PSScriptRoot 'test-support/msi-isolation.ps1')
+Add-Type -Path (Join-Path $PSScriptRoot 'test-support/windows-shortcut.cs')
 $Setup=(Resolve-Path -LiteralPath $Setup).Path
 $scope=[guid]::NewGuid().ToString('N').Substring(0,8)
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ('kern-install-'+$scope)
@@ -58,11 +59,12 @@ function Assert-Installed {
     if(!(Test-Path -LiteralPath $actual) -or [Convert]::ToBase64String([IO.File]::ReadAllBytes($actual)) -ne [Convert]::ToBase64String([IO.File]::ReadAllBytes($item.FullName))){throw "Installed bytes differ: $relative"}
   }
   if(!(Test-Path -LiteralPath (Join-Path $app 'uninstall.exe'))){throw 'No independent uninstaller'}
-  $wsh=New-Object -ComObject WScript.Shell
   foreach($p in @((Join-Path $shell 'Desktop/Kern.lnk'),(Join-Path $shell 'Programs/Kern/Kern.lnk'))){
     if(!(Test-Path -LiteralPath $p)){throw "Missing shortcut: $p"}
-    $link=$wsh.CreateShortcut($p)
-    if($link.TargetPath -ne (Join-Path $app 'kern.exe') -or $link.IconLocation -notlike '*kern.exe,0'){throw 'Shortcut target or icon differs'}
+    $location=if($p -eq (Join-Path $shell 'Desktop/Kern.lnk')){'desktop'}else{'start-menu'}
+    Copy-Item -LiteralPath $p -Destination (Join-Path $report ("shortcut-$location.lnk")) -Force
+    $link=[KernShortcut]::Verify($p,(Join-Path $app 'kern.exe'))
+    Write-Output ("PASS Unicode shortcut: $p; $link")
   }
   & node (Join-Path $root 'scripts/test-support/check-setup-icons.mjs') $exe (Join-Path $app 'uninstall.exe')
   if($LASTEXITCODE -ne 0){throw 'Installer/uninstaller branding failed'}

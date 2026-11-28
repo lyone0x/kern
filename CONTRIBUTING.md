@@ -60,14 +60,14 @@ npm --prefix frontend run dev
 
 ## 本地 Windows 发行包
 
-`make build` 仍只生成 `dist/kern.exe`、`dist/kern-cli.exe`。安装器使用 NSIS **3.13**；`scripts/install-nsis.ps1 -Destination 路径` 下载并校验固定的便携编译器，把返回的 `makensis.exe` 路径设置为环境变量 `KERN_NSIS` 后运行 `make package`。仅打包机需要 NSIS。
+`make build` 仍只生成 `dist/kern.exe`、`dist/kern-cli.exe`。从 WSL 调用也会执行同一个 Windows PowerShell 构建脚本；完整的安装、升级和卸载测试由发布验收另行执行。安装器使用 NSIS **3.13**；`scripts/install-nsis.ps1 -Destination 路径` 下载并校验固定的便携编译器，把返回的 `makensis.exe` 路径设置为环境变量 `KERN_NSIS` 后运行 `make package`。仅打包机需要 NSIS。
 
 `release/` 包含 `Kern-<version>-windows-amd64-setup.exe`、便携 ZIP 和 CI 内部 SHA-256 清单；公开 Release 只上传安装 EXE 与 ZIP。两个包均包含主程序、CLI、Apache-2.0 许可证和 Agent 接入文件。重新打包会清理旧产物。预发布版本继续只提供 ZIP，避免覆盖正式安装。运行需要 Windows 10/11 x64 与 WebView2，不需要 Go、Node 或 NSIS。
 
 - **便携**：解压到可写目录，运行 `kern.exe`，保留 `portable.flag` 和相邻 `data/`。
 - **安装**：运行 `*-setup.exe`，选择简体中文或 English、组件和安装目录。开始菜单始终创建入口，桌面快捷方式默认勾选；完成后可启动 Kern。安装器只负责安装或升级，不显示卸载/修复维护菜单。已有 MSI 安装在确认安装时迁移，保留原路径和数据。
 - **卸载**：运行安装目录的 `uninstall.exe`，或在 Windows/Geek 的卸载列表中选择 Kern。图标、版本和卸载路径均登记到系统；按安装文件清单移除程序、快捷方式和注册，保留笔记、应用设置、`data/` 和独立安装的 Agent 技能。正在运行时先关闭应用再操作，不强制结束编辑器。静默部署支持 `/S /LANGUAGE=1033`（英文）或 `/LANGUAGE=2052`（中文），可选 `/D=完整目录` 必须放在最后。
-- **门禁**：`node scripts/test-release.mjs` 核对完整包、哈希、图标与版本并启动 GUI/CLI。`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-installer.ps1 -Setup release/Kern-版本-windows-amd64-setup.exe -Interactive` 在隔离安装身份中操作中英文向导、取消、安装、覆盖升级、快捷方式和独立卸载，正式显示名称仍为 Kern；加 `-OldMsi 旧包路径` 验证 MSI 迁移。CI 同样执行，旧 MSI 仅作为迁移夹具构建，不再分发。各桌面测试串行执行并清理自己的窗口。`scripts/test-installer-controls.ps1` 使用真正的 Win32 消息框检查中英文系统按钮和进程隔离；确认按钮按控件 ID 操作，页面翻译仍检查文本，不修改系统显示语言。
+- **门禁**：`node scripts/test-release.mjs` 核对完整包、哈希、图标与版本并启动 GUI/CLI。`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-installer.ps1 -Setup release/Kern-版本-windows-amd64-setup.exe -Interactive` 在隔离安装身份中操作中英文向导、取消、安装、覆盖升级、快捷方式和独立卸载，正式显示名称仍为 Kern；加 `-OldMsi 旧包路径` 验证 MSI 迁移。CI 同样执行，旧 MSI 仅作为迁移夹具构建，不再分发。各桌面测试串行执行并清理自己的窗口。`scripts/test-installer-controls.ps1` 使用真正的 Win32 消息框检查中英文系统按钮和进程隔离；确认按钮按控件 ID 操作，页面翻译仍检查文本，不修改系统显示语言。`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-shortcuts.ps1` 使用 NSIS 生成中文目录快捷方式，在英文与 UTF-8 代码页的独立进程中读取 Unicode 目标、图标及索引，同时验证错误链接被拒绝；需要先构建，并设置 `KERN_NSIS`。快捷方式验收使用 `IShellLinkW`，避免 `WScript.Shell` 的 ANSI 读取把中文替换为 `?`。
 
 ## 推送 tag 自动发布
 

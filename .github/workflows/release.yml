@@ -77,6 +77,9 @@ jobs:
           sparse-checkout: |
             /scripts/test-installer.ps1
             /scripts/test-installer-controls.ps1
+            /scripts/test-shortcuts.ps1
+            /scripts/test-support/windows-shortcut.cs
+            /scripts/test-support/shortcut-probe.cs
             /scripts/test-support/installer-window.ps1
             /scripts/test-support/installer-dialog.ps1
             /scripts/test-support/msi-isolation.ps1
@@ -139,6 +142,10 @@ jobs:
           $env:KERN_NSIS = $compiler
           "KERN_NSIS=$compiler" >> $env:GITHUB_ENV
           ./scripts/package.ps1 -Version $env:KERN_VERSION
+      - name: Verify shortcuts under an English Windows code page
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-shortcuts.ps1 -Executable "$env:GITHUB_WORKSPACE/dist/kern.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Unicode shortcut verification failed' }
       - name: Verify shipped files and console entry points
         run: |
           $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
