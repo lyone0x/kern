@@ -197,6 +197,22 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
+      # Manual recovery must use the publisher fix from this workflow's commit,
+      # while package files and CHANGELOG.md remain pinned to the requested tag.
+      - name: Check out release publisher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-publisher
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/publish-release.mjs
+            /scripts/publish-release.test.mjs
+            /scripts/release-version.mjs
+            /scripts/changelog.mjs
+      - name: Verify publisher protocol
+        run: node --test .release-publisher/scripts/publish-release.test.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: windows-${{ needs.source.outputs.tag }}
@@ -206,4 +222,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.source.outputs.tag }}
-        run: node scripts/publish-release.mjs
+        run: node .release-publisher/scripts/publish-release.mjs

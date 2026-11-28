@@ -86,20 +86,32 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
     }
     return releases
   }
-  const tagged = () => request(`/releases/tags/${encodeURIComponent(tag)}`, {missing: true})
+  async function tagged(releases = undefined) {
+    // /releases/tags/:tag does not expose drafts, even to their owner. Resolve
+    // the exact tag in the authenticated list, then keep using its stable ID.
+    const matches = (releases ?? await history()).filter(release => release.tag_name === tag)
+    if (matches.length > 1) throw Error(`Multiple releases found for ${tag}; refusing ambiguous publication`)
+    if (!matches.length) return null
+    const id = releaseID(matches[0].id)
+    const release = await request(`/releases/${id}`)
+    if (release?.id !== id || release.tag_name !== tag) throw Error('Release identity changed during lookup')
+    return release
+  }
   function checkTarget(release, draft) {
     if (!release || release.tag_name !== tag || release.draft !== draft) throw Error(`Release ${tag} is not confirmed ${draft ? 'as a draft' : 'public'}`)
     return releaseID(release.id)
   }
-  async function verifyRemote(release) {
+  async function verifyRemote(release, {allowMismatch = false} = {}) {
+    const mismatch = message => { if (allowMismatch) return false; throw Error(message) }
     const remote = await pages(`/releases/${releaseID(release.id)}/assets`)
-    if (JSON.stringify(remote.map(a => a.name).sort()) !== JSON.stringify(assets.map(a => a.name).sort())) throw Error('Unexpected or missing uploaded release assets')
+    if (JSON.stringify(remote.map(a => a.name).sort()) !== JSON.stringify(assets.map(a => a.name).sort())) return mismatch('Unexpected or missing uploaded release assets')
     for (const expected of assets) {
       const uploaded = remote.find(a => a.name === expected.name)
-      if (uploaded.state !== 'uploaded' || uploaded.size !== expected.size) throw Error(`Incomplete uploaded package: ${expected.name}`)
+      if (uploaded.state !== 'uploaded' || uploaded.size !== expected.size) return mismatch(`Incomplete uploaded package: ${expected.name}`)
       const digest = uploaded.digest || `sha256:${hash(await request(`/releases/assets/${releaseID(uploaded.id)}`, {binary: true}))}`
-      if (digest !== expected.digest) throw Error(`Uploaded package checksum mismatch: ${expected.name}`)
+      if (digest !== expected.digest) return mismatch(`Uploaded package checksum mismatch: ${expected.name}`)
     }
+    return true
   }
   async function cleanup(currentID) {
     // Gather all pages before deleting: removing rows during pagination skips releases.
@@ -121,8 +133,8 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
     return deleted
   }
 
-  await history() // A late build may not replace or remove a newer published version.
-  const existing = await tagged()
+  // A late build may not replace or remove a newer published version.
+  const existing = await tagged(await history())
   if (existing && !existing.draft) {
     const id = checkTarget(existing, false)
     await verifyRemote(existing)
@@ -134,12 +146,18 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
   try {
     fs.writeFileSync(notes, body)
     if (!existing) await gh(['release', 'create', tag, '--repo', repo, '--verify-tag', '--draft', '--title', `Kern ${tag}`, '--notes-file', notes, ...(prerelease ? ['--prerelease'] : [])])
-    await gh(['release', 'upload', tag, ...files, '--repo', repo, '--clobber'])
-    const staged = await tagged(), id = checkTarget(staged, true)
-    await verifyRemote(staged)
+    const staged = existing ?? await tagged(), id = checkTarget(staged, true)
+    // Resume an already complete draft without deleting/re-uploading its assets.
+    // A failed HTTP lookup is still fatal; only verified content mismatch allows upload.
+    if (!existing || !await verifyRemote(staged, {allowMismatch: true})) {
+      await gh(['release', 'upload', tag, ...files, '--repo', repo, '--clobber'])
+    }
+    const uploaded = await request(`/releases/${id}`)
+    if (checkTarget(uploaded, true) !== id) throw Error('Release identity changed during upload')
+    await verifyRemote(uploaded)
     await history()
     await gh(['release', 'edit', tag, '--repo', repo, '--notes-file', notes, '--draft=false', `--prerelease=${prerelease}`, `--latest=${!prerelease}`])
-    const published = await tagged()
+    const published = await request(`/releases/${id}`)
     if (checkTarget(published, false) !== id) throw Error('Release identity changed during publication')
     await verifyRemote(published)
     return {tag, deleted: await cleanup(id), resumed: false}

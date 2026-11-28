@@ -44,7 +44,9 @@ function github(options, initial = []) {
     }
     if (route.startsWith('/releases/tags/')) {
       const found = releases.find(r => r.tag_name === decodeURIComponent(route.slice('/releases/tags/'.length)))
-      return found ? response(hidePublished && !found.draft ? {...found, draft: true} : found) : response({}, 404)
+      // The tag endpoint only exposes published releases. Drafts must be
+      // discovered through the authenticated list and fetched by release ID.
+      return found && !found.draft ? response(hidePublished ? {...found, draft: true} : found) : response({}, 404)
     }
     const asset = /^\/releases\/assets\/(\d+)$/.exec(route)
     if (asset) {
@@ -61,7 +63,7 @@ function github(options, initial = []) {
     if (match) {
       const index = releases.findIndex(r => r.id === Number(match[1]))
       if (index < 0) return response({}, 404)
-      if (method === 'GET') return response(releases[index])
+      if (method === 'GET') return response(hidePublished && !releases[index].draft ? {...releases[index], draft: true} : releases[index])
       assert.equal(method, 'DELETE')
       assert.equal(target()?.draft, false, 'Old releases must survive until the replacement is public')
       assert.notEqual(releases[index].tag_name, options.tag)
@@ -121,6 +123,19 @@ test('stable releases upload only setup EXE and ZIP, verify them, then delete ol
   assert(remote.bodies.every(body => body === '### Updated\n\n- Keep the latest release.\n'))
   assert(remote.notePaths.every(file => !fs.existsSync(file)))
   assert.equal(verifiedAssets(f.dir, f.tag).files.length, 2)
+  assert(!remote.calls.some(c => c[1].startsWith('/releases/tags/')), 'Draft verification must not use the published-tag endpoint')
+})
+
+test('ambiguous drafts and failed release-ID lookup stop before mutation', async t => {
+  const f = fixture(t), duplicate = github(f, [old(1, f.tag, true), old(2, f.tag, true)])
+  await assert.rejects(() => publish({...f, ...duplicate}), /Multiple releases/)
+  assert(!duplicate.calls.some(c => c[0] === 'gh' || c[0] === 'DELETE'))
+  const remote = github(f, [old(3, f.tag, true)])
+  const api = async (url, init) => new URL(url).pathname.endsWith('/releases/3')
+    ? {ok: false, status: 403}
+    : remote.api(url, init)
+  await assert.rejects(() => publish({...f, ...remote, api}), /403/)
+  assert(!remote.calls.some(c => c[0] === 'gh' || c[0] === 'DELETE'))
 })
 
 test('pagination includes every older published version and preserves drafts and unrelated tags', async t => {
@@ -168,6 +183,24 @@ test('a failed draft upload can resume without deleting or overwriting a publish
   await publish({...f, ...remote})
   assert.deepEqual(remote.calls.filter(c => c[0] === 'gh').map(c => c[2]), ['upload', 'edit'])
   assert.deepEqual(remote.deleted, ['v0.1.0'])
+})
+
+test('a complete uploaded draft resumes by ID without replacing its attachments', async t => {
+  const f = fixture(t), remote = github(f, [old(1, 'v0.1.0'), old(2, f.tag, true)])
+  remote.target().assets = remote.localAssets()
+  await publish({...f, ...remote})
+  assert.equal(remote.target().id, 2)
+  assert.deepEqual(remote.calls.filter(c => c[0] === 'gh').map(c => c[2]), ['edit'])
+  assert.deepEqual(remote.deleted, ['v0.1.0'])
+})
+
+test('draft asset lookup errors never authorize replacement or publication', async t => {
+  const f = fixture(t), remote = github(f, [old(1, 'v0.1.0'), old(2, f.tag, true)])
+  const api = async (url, init) => new URL(url).pathname.endsWith('/releases/2/assets')
+    ? {ok: false, status: 503}
+    : remote.api(url, init)
+  await assert.rejects(() => publish({...f, ...remote, api}), /503/)
+  assert(!remote.calls.some(c => c[0] === 'gh' || c[0] === 'DELETE'))
 })
 
 test('cleanup failure can retry after publication without re-uploading assets', async t => {

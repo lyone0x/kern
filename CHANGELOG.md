@@ -6,7 +6,8 @@
 
 - Make installer verification independent of Windows confirmation-button language, including cancellation and failure cleanup.
 - Read shortcut targets and icons through the Unicode Windows interface so Chinese installation paths pass verification on English Windows; retain exact path diagnostics and reject incorrect shortcuts.
-- Apply corrected native installer verification during manual release recovery while keeping application source, installer definitions and release notes pinned to the original tag.
+- Apply corrected native installer verification and publishing tools during manual release recovery while keeping application source, installer definitions and release notes pinned to the original tag.
+- Find draft Releases through the authenticated list and verify them by ID so completed uploads can be published; resume matching draft attachments without uploading them again.
 
 ## [0.2.0]
 
