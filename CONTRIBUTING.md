@@ -85,7 +85,7 @@ npm --prefix frontend run dev
    ```
 
 3. 在 GitHub Actions 查看 `Windows Release`。CI 只构建一次正式程序（含 TypeScript 类型检查），运行前端与 Go 单测，打包后用 `test-release.mjs --package-only`、`test-cli.mjs` 和 `test-mcp.mjs --offline-only` 验证产物。正式版才下载 NSIS；不启动桌面、不安装 WebView2，不构造旧 MSI 或演练升级。
-4. 成功后自动创建对应 tag 的 Release，只上传 `Kern-<version>-windows-amd64-portable.zip` 与正式版 `Kern-<version>-windows-amd64-setup.exe`。RC 等版本仅上传 ZIP 并标为 prerelease。上传后核对远端文件列表、大小和 SHA-256，再发布 Release；此前保持 draft。草稿从授权后的 Release 列表查找并按 ID 校验；重试时，已有附件完整且哈希一致就直接继续发布，不重复上传。
+4. 成功后自动创建对应 tag 的 Release，只上传 `Kern-<version>-windows-amd64-portable.zip` 与正式版 `Kern-<version>-windows-amd64-setup.exe`。RC 等版本仅上传 ZIP 并标为 prerelease。上传后核对远端文件列表、大小和 SHA-256，再发布 Release；此前保持 draft。新建草稿使用 GitHub 创建响应中的 Release ID；已有草稿从授权列表按精确 tag 查找。附件上传、校验与公开都使用该 ID，重试时不重复上传匹配的附件。若 build 已成功、只有 publish 失败且 artifact 尚有效，在原运行点 **Re-run failed jobs** 即可复用同一批包。
 5. 新 Release 确认公开且文件完整后，自动删除所有更低 SemVer 版本的 Release 及附件，保留 Git tags 和源码历史。发布任务跨版本串行，迟到的低版本任务被拒绝。构建、上传或校验失败不会清理旧版本；若仅清理中途失败，可重跑发布 job，核对已公开包完全一致后继续删除，不覆盖包。非版本 Release 与未发布草稿不在清理范围。GitHub 自带的 Source code ZIP/TAR.GZ 由平台生成，不能作为普通附件删除。
 
 已有 tag 需要补发时，将**工作流改动**推送到默认分支，然后打开 **Actions → Windows Release → Run workflow**，分支选 `main`，填入已有 tag。应用、安装定义、验证脚本、发布器和 Changelog 全部取该 tag 的同一提交；不会从 `main` 替换脚本。若需要修改的是 tag 内的程序或脚本，请发新版本，不移动旧 tag。旧运行的 **Re-run failed jobs** 仍使用原工作流。

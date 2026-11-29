@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Publish new GitHub release drafts using the ID returned at creation instead of relying on immediate visibility in release listings.
 - Prevent false failures in local desktop checks when search indexing refreshes between observations or a file check briefly defers an update.
 
 ### Improved

@@ -1,10 +1,8 @@
 // Runs only in the publish job. Build/test never receive a write token.
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
-import {execFileSync} from 'node:child_process'
 import {releaseVersion} from './release-version.mjs'
 import {extractReleaseNotes} from './changelog.mjs'
 
@@ -54,15 +52,16 @@ function releaseID(value) {
   return value
 }
 
-export async function publish({dir, tag, repo, token, changelog, api = fetch, gh = args => execFileSync('gh', args, {stdio: 'inherit'})}) {
+export async function publish({dir, tag, repo, token, changelog, api = fetch}) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !token) throw Error('Missing GitHub repository/token')
-  const {files, assets, prerelease} = verifiedAssets(dir, tag)
+  const {assets, prerelease} = verifiedAssets(dir, tag)
   const body = extractReleaseNotes(fs.readFileSync(changelog, 'utf8'), tag), version = versionParts(tag)
-  const base = `https://api.github.com/repos/${repo}`
-  async function request(route, {method = 'GET', missing = false, binary = false} = {}) {
-    const response = await api(base + route, {method, signal: AbortSignal.timeout(60000), headers: {
-      Authorization: `Bearer ${token}`, Accept: binary ? 'application/octet-stream' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
-    }})
+  async function request(route, {method = 'GET', missing = false, binary = false, json, upload} = {}) {
+    const host = upload ? 'uploads.github.com' : 'api.github.com'
+    const headers = {Authorization: `Bearer ${token}`, Accept: binary ? 'application/octet-stream' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
+    if (upload || json) headers['Content-Type'] = upload ? 'application/octet-stream' : 'application/json'
+    const response = await api(`https://${host}/repos/${repo}${route}`, {method, headers, signal: AbortSignal.timeout(60000),
+      body: upload ? fs.readFileSync(upload) : JSON.stringify(json)})
     if (missing && response.status === 404) return null
     if (!response.ok) throw Error(`GitHub ${method} ${route} failed (HTTP ${response.status})`)
     if (response.status === 204) return null
@@ -86,10 +85,10 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
     }
     return releases
   }
-  async function tagged(releases = undefined) {
+  async function tagged(releases) {
     // /releases/tags/:tag does not expose drafts, even to their owner. Resolve
     // the exact tag in the authenticated list, then keep using its stable ID.
-    const matches = (releases ?? await history()).filter(release => release.tag_name === tag)
+    const matches = releases.filter(release => release.tag_name === tag)
     if (matches.length > 1) throw Error(`Multiple releases found for ${tag}; refusing ambiguous publication`)
     if (!matches.length) return null
     const id = releaseID(matches[0].id)
@@ -101,17 +100,33 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
     if (!release || release.tag_name !== tag || release.draft !== draft) throw Error(`Release ${tag} is not confirmed ${draft ? 'as a draft' : 'public'}`)
     return releaseID(release.id)
   }
-  async function verifyRemote(release, {allowMismatch = false} = {}) {
-    const mismatch = message => { if (allowMismatch) return false; throw Error(message) }
-    const remote = await pages(`/releases/${releaseID(release.id)}/assets`)
-    if (JSON.stringify(remote.map(a => a.name).sort()) !== JSON.stringify(assets.map(a => a.name).sort())) return mismatch('Unexpected or missing uploaded release assets')
+  async function confirmed(id, draft) {
+    if (checkTarget(await request(`/releases/${id}`), draft) !== id) throw Error('Release identity changed')
+  }
+  async function matches(uploaded, expected) {
+    if (!uploaded || uploaded.state !== 'uploaded' || uploaded.size !== expected.size) return false
+    const digest = uploaded.digest || `sha256:${hash(await request(`/releases/assets/${releaseID(uploaded.id)}`, {binary: true}))}`
+    return digest === expected.digest
+  }
+  async function checkAssets(id, {fillDraft = false} = {}) {
+    const route = `/releases/${id}/assets`, remote = await pages(route)
+    const byName = new Map(remote.map(a => [a.name, a]))
+    if (byName.size !== remote.length || remote.some(a => !assets.some(expected => expected.name === a.name))) throw Error('Unexpected uploaded release assets')
     for (const expected of assets) {
-      const uploaded = remote.find(a => a.name === expected.name)
-      if (uploaded.state !== 'uploaded' || uploaded.size !== expected.size) return mismatch(`Incomplete uploaded package: ${expected.name}`)
-      const digest = uploaded.digest || `sha256:${hash(await request(`/releases/assets/${releaseID(uploaded.id)}`, {binary: true}))}`
-      if (digest !== expected.digest) return mismatch(`Uploaded package checksum mismatch: ${expected.name}`)
+      const uploaded = byName.get(expected.name)
+      if (await matches(uploaded, expected)) continue
+      if (!fillDraft) throw Error(`Missing, incomplete or checksum mismatch: ${expected.name}`)
+      // Only replace a mismatched asset on the confirmed draft, never a public release.
+      await confirmed(id, true)
+      if (uploaded) await request(`/releases/assets/${releaseID(uploaded.id)}`, {method: 'DELETE'})
+      await request(`${route}?name=${encodeURIComponent(expected.name)}`, {method: 'POST', upload: expected.file})
     }
-    return true
+  }
+  async function createDraft() {
+    // A missing Git tag must not be implicitly created from the default branch.
+    const ref = await request(`/git/ref/tags/${encodeURIComponent(tag)}`)
+    if (ref?.ref !== `refs/tags/${tag}`) throw Error(`Cannot verify existing Git tag ${tag}`)
+    return request('/releases', {method: 'POST', json: {tag_name: tag, name: `Kern ${tag}`, body, draft: true, prerelease}})
   }
   async function cleanup(currentID) {
     // Gather all pages before deleting: removing rows during pagination skips releases.
@@ -128,7 +143,7 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
       deleted.push(candidate.tag_name)
     }
     const remaining = await history()
-    if (!remaining.some(r => r.id === currentID && r.tag_name === tag && !r.draft)) throw Error('Current release disappeared during cleanup')
+    await confirmed(currentID, false)
     if (remaining.some(r => !r.draft && versionParts(r.tag_name) && compare(versionParts(r.tag_name), version) < 0)) throw Error('Older releases remain; retry publication to finish cleanup')
     return deleted
   }
@@ -137,31 +152,21 @@ export async function publish({dir, tag, repo, token, changelog, api = fetch, gh
   const existing = await tagged(await history())
   if (existing && !existing.draft) {
     const id = checkTarget(existing, false)
-    await verifyRemote(existing)
+    await checkAssets(id)
     // Idempotent recovery after cleanup failed: do not overwrite published packages.
     return {tag, deleted: await cleanup(id), resumed: true}
   }
-  if (existing) checkTarget(existing, true)
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'kern-release-notes-')), notes = path.join(temp, 'notes.md')
-  try {
-    fs.writeFileSync(notes, body)
-    if (!existing) await gh(['release', 'create', tag, '--repo', repo, '--verify-tag', '--draft', '--title', `Kern ${tag}`, '--notes-file', notes, ...(prerelease ? ['--prerelease'] : [])])
-    const staged = existing ?? await tagged(), id = checkTarget(staged, true)
-    // Resume an already complete draft without deleting/re-uploading its assets.
-    // A failed HTTP lookup is still fatal; only verified content mismatch allows upload.
-    if (!existing || !await verifyRemote(staged, {allowMismatch: true})) {
-      await gh(['release', 'upload', tag, ...files, '--repo', repo, '--clobber'])
-    }
-    const uploaded = await request(`/releases/${id}`)
-    if (checkTarget(uploaded, true) !== id) throw Error('Release identity changed during upload')
-    await verifyRemote(uploaded)
-    await history()
-    await gh(['release', 'edit', tag, '--repo', repo, '--notes-file', notes, '--draft=false', `--prerelease=${prerelease}`, `--latest=${!prerelease}`])
-    const published = await request(`/releases/${id}`)
-    if (checkTarget(published, false) !== id) throw Error('Release identity changed during publication')
-    await verifyRemote(published)
-    return {tag, deleted: await cleanup(id), resumed: false}
-  } finally { fs.rmSync(temp, {recursive: true, force: true}) }
+  // The create response identifies this draft, even when the list still shows
+  // the previous snapshot and the draft's web URL starts with "untagged-".
+  const id = checkTarget(existing ?? await createDraft(), true)
+  await checkAssets(id, {fillDraft: true})
+  await checkAssets(id)
+  await history()
+  await confirmed(id, true)
+  await request(`/releases/${id}`, {method: 'PATCH', json: {body, draft: false, prerelease, make_latest: String(!prerelease)}})
+  await confirmed(id, false)
+  await checkAssets(id)
+  return {tag, deleted: await cleanup(id), resumed: false}
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = await publish({dir: 'release', tag: process.env.RELEASE_TAG, repo: process.env.GH_REPO, token: process.env.GH_TOKEN, changelog: 'CHANGELOG.md'})
