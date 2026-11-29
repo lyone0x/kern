@@ -1,5 +1,5 @@
 import * as RadixPopover from '@radix-ui/react-popover'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 interface PopoverProps {
@@ -17,6 +17,10 @@ interface PopoverProps {
   children: ReactNode
 }
 
+// A closed surface cannot regain focus ownership after a newer one has opened,
+// even when both are gone by the time Radix runs its deferred cleanup.
+let latestFocusOwner: object | null = null
+
 /** Shared, non-modal surface for compact menus, pickers and search. */
 export function Popover({ open, ...props }: PopoverProps) {
   return open ? <OpenPopover key={`${props.anchor}:${props.point?.x ?? ''}:${props.point?.y ?? ''}`} {...props} /> : null
@@ -32,6 +36,8 @@ function OpenPopover({ onClose, label, anchor, anchorElement, side = 'bottom', p
       ?? visible(document.querySelector<HTMLElement>(fallbackAnchor))
     return { focused, trigger }
   })
+  const focusOwner = useRef({})
+  useLayoutEffect(() => { latestFocusOwner = focusOwner.current }, [])
   const anchorRef = useRef(point ? { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) } : origin.trigger ?? null)
   const interactedOutside = useRef(false)
   return <RadixPopover.Root open modal={false} onOpenChange={value => { if (!value) onClose() }}>
@@ -53,7 +59,7 @@ function OpenPopover({ onClose, label, anchor, anchorElement, side = 'bottom', p
           event.preventDefault()
           // A replacement surface owns focus. Radix schedules this cleanup after
           // unmount, so restoring the old trigger here would dismiss its replacement.
-          if (interactedOutside.current || document.querySelector('[data-popover-surface]')) return
+          if (latestFocusOwner !== focusOwner.current || interactedOutside.current || document.querySelector('[data-popover-surface]')) return
           const previous = origin.focused
           // An inline editor or safety dialog opened by a menu action now owns focus.
           const current = document.activeElement

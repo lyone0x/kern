@@ -8,7 +8,7 @@
     "build": "tsc -b && cross-env NODE_ENV=production vite build",
     "preview": "cross-env NODE_ENV=production vite preview --host 127.0.0.1",
     "typecheck": "tsc -b --pretty false",
-    "test": "vitest run",
+    "test": "cross-env NODE_ENV=test vitest run",
     "build:desktop": "tsc -b && cross-env NODE_ENV=production VITE_PLATFORM=wails vite build"
   },
   "dependencies": {

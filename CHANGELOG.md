@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.1]
+
+### Fixed
+
+- Keep keyboard focus on the latest image or menu trigger when compact popovers are opened and closed rapidly; an older deferred close can no longer steal focus from a newer interaction.
+
 ## [0.3.0]
 
 ### Added

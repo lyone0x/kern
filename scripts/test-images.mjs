@@ -68,10 +68,17 @@ await desktop(9268, async ({ c: initial, dir, notes, data, note, back, proc, res
     for (const [ref, status] of [['./missing.png', '图片不存在'], ['../outside.svg', '无法访问图片'], ['http://127.0.0.1:1/unavailable.png', '图片未加载']]) {
       await clickImage(ref); assert.equal(await value(), ref); assert.equal(await c.evaluate(() => document.querySelector('.image-path-status')?.textContent), status); await closePath()
     }
-    // Keyboard activation uses the same popup and never changes document content.
-    await c.evaluate(() => document.querySelector('.kern-image').focus()); await c.key('Enter', 'Enter', 13); await c.wait(() => !!document.querySelector('.image-path-popover')); await closePath()
-    await c.wait(() => document.activeElement?.classList.contains('kern-image'))
+    // Repeat rapid pointer -> keyboard surfaces without waiting for the older
+    // close timer. A stale Radix cleanup must not steal the newest origin.
+    for (let round = 0; round < 20; round++) {
+      await clickImage(longReference); await closePath()
+      await c.evaluate(() => document.querySelector('.kern-image').focus()); await c.key('Enter', 'Enter', 13); await c.wait(() => !!document.querySelector('.image-path-popover')); await closePath()
+      await c.wait(() => document.activeElement === document.querySelector('.kern-image'))
+      await c.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))))
+      assert.equal(await c.evaluate(() => document.activeElement === document.querySelector('.kern-image')), true, `Image focus must stay restored after deferred cleanup (round ${round})`)
+    }
     assert.equal(await c.evaluate(() => !!document.querySelector('.dirty-dot')), false)
+    assert.equal(fs.readFileSync(note, 'utf8'), raw)
     // A path popup can switch anchors with one click; its old focus must not close the replacement.
     await clickImage('./assets/旧 图片.svg'); await clickImage(longReference)
     assert.equal(await value(), path.join(notes, longReference)); await closePath()
