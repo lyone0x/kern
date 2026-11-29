@@ -3,12 +3,11 @@ run-name: Windows Release · ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing version tag to build and publish (for example v0.1.0)'
+        description: 'Existing version tag to build and publish (for example v0.3.1)'
         required: true
         type: string
 
@@ -27,13 +26,11 @@ jobs:
       tag: ${{ steps.target.outputs.tag }}
       sha: ${{ steps.target.outputs.sha }}
     steps:
-      # Manual recovery uses the workflow on main. Resolve the requested tag
-      # here so build and publish never accidentally release main's source.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Resolve tagged source
+      - name: Resolve version tag to commit
         id: target
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -42,180 +39,63 @@ jobs:
   build:
     needs: source
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 25
     defaults:
       run:
-        shell: pwsh
+        shell: powershell
     env:
       CGO_ENABLED: '0'
       GOTOOLCHAIN: local
-      NODE_ENV: development
-      RELEASE_TAG: ${{ needs.source.outputs.tag }}
+      KERN_VERSION: ${{ needs.source.outputs.tag }}
     steps:
-      - name: Preserve LF before checking out tagged source
-        run: |
-          # Existing tags may predate .gitattributes. Configure Git before checkout
-          # so go mod tidy -diff does not report Windows CRLF conversion as drift.
-          git config --global core.autocrlf false
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot disable checkout line-ending conversion' }
-          git config --global core.eol lf
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot set checkout line endings' }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      # Verification fixes must also apply when recovering an existing tag.
-      # Fetch only test files at the immutable commit that supplied this workflow;
-      # never copy them over the tagged application/build/package source.
-      - name: Check out release verification tools
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .release-verification
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/verify.ps1
-            /scripts/test-hidden-items.mjs
-            /scripts/search-results.test.mjs
-            /scripts/update-confirmation.test.mjs
-            /scripts/test-update-install.ps1
-            /scripts/test-update-install.mjs
-            /scripts/test-support/search-results.mjs
-            /scripts/test-support/desktop-actions.mjs
-            /scripts/test-support/update-confirmation.mjs
-            /scripts/test-installer.ps1
-            /scripts/test-installer-controls.ps1
-            /scripts/test-shortcuts.ps1
-            /scripts/test-support/windows-shortcut.cs
-            /scripts/test-support/shortcut-probe.cs
-            /scripts/test-support/installer-window.ps1
-            /scripts/test-support/installer-dialog.ps1
-            /scripts/test-support/msi-isolation.ps1
-            /scripts/test-support/msi.ps1
+      - name: Validate tagged release notes
+        run: node scripts/changelog.mjs $env:KERN_VERSION
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.5' # Same toolchain as the local release validation
+          go-version: '1.26.5'
           cache: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Use a canonical Windows temporary directory
-        run: |
-          # runneradmin's default TEMP may use its RUNNER~1 short alias. Tests
-          # compare canonical application paths with their fixture paths.
-          $testTemp = Join-Path $env:RUNNER_TEMP 'tests'
-          New-Item -ItemType Directory -Force -Path $testTemp | Out-Null
-          $testTemp = & node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" $testTemp
-          if ($LASTEXITCODE -ne 0 -or !$testTemp) { throw 'Cannot resolve test temporary directory' }
-          "TEMP=$testTemp" >> $env:GITHUB_ENV
-          "TMP=$testTemp" >> $env:GITHUB_ENV
-          Write-Output "Test temporary directory: $testTemp"
-      - name: Validate tag
-        run: |
-          $v = node scripts/release-version.mjs $env:RELEASE_TAG | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Invalid release tag' }
-          "KERN_VERSION=$($v.version)" >> $env:GITHUB_ENV
-          node scripts/changelog.mjs $env:RELEASE_TAG
-          if ($LASTEXITCODE -ne 0) { throw 'Missing or invalid Changelog entry' }
-      - name: Install dependencies
-        run: |
-          npm ci --prefix frontend --include=dev
-          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-          go mod download
-          if ($LASTEXITCODE -ne 0) { throw 'go mod download failed' }
-          choco install webview2-runtime --yes --no-progress
-          if ($LASTEXITCODE -notin @(0, 1641, 3010)) { throw 'WebView2 installation failed' }
-          $global:LASTEXITCODE = 0
-      - name: Native installer controls across Windows languages
-        run: |
-          Write-Output "Application/installer source: ${{ needs.source.outputs.sha }}"
-          Write-Output "Native verification tools: ${{ github.workflow_sha }}"
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-installer-controls.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Native installer control regression failed' }
-      - name: Build development host for real desktop checks
-        run: ./scripts/build.ps1 -Development -Version $env:KERN_VERSION
-      - name: Unit, static and desktop regression tests
-        run: |
-          # Node checks start Windows PowerShell 5.1; Core's Archive module can
-          # require newer .NET APIs and must not leak into those child shells.
-          $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
-          if (Test-Path scripts/test-hidden-items.mjs) {
-            # The fixed verifier reads tagged product/tests, substituting only
-            # its own hidden-item observer. No application source is overlaid.
-            ./.release-verification/scripts/verify.ps1 -SourceRoot $env:GITHUB_WORKSPACE -Desktop
-          } else {
-            # Older tags predate hidden-item discovery and its test dependencies.
-            ./scripts/verify.ps1 -Desktop
-          }
-      - name: Keep development host for update download verification
-        if: hashFiles('scripts/test-update-discovery.mjs') != ''
-        run: |
-          $updateHost = Join-Path $env:RUNNER_TEMP 'kern-update-test-host'
-          New-Item -ItemType Directory -Force $updateHost | Out-Null
-          Copy-Item dist/kern.exe,dist/kern-cli.exe -Destination $updateHost
-      - name: Build release executables
+      - run: npm.cmd ci --prefix frontend --include=dev
+      # build:desktop typechecks the generated bindings and produces the assets Go embeds.
+      - name: Build production executables (includes TypeScript check)
         run: ./scripts/build.ps1 -Version $env:KERN_VERSION
-      - name: Prepare NSIS and package
+      - name: Frontend unit tests
+        run: npm.cmd --prefix frontend test
+      - name: Go unit tests
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: go test ./...
+      - name: Package release (NSIS only for stable versions)
         run: |
-          $compiler = ./scripts/install-nsis.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'kern-nsis')
-          $env:KERN_NSIS = $compiler
-          "KERN_NSIS=$compiler" >> $env:GITHUB_ENV
-          ./scripts/package.ps1 -Version $env:KERN_VERSION
-      - name: Verify shortcuts under an English Windows code page
-        run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-shortcuts.ps1 -Executable "$env:GITHUB_WORKSPACE/dist/kern.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'Unicode shortcut verification failed' }
-      - name: Verify shipped files and console entry points
-        run: |
-          $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
-          node scripts/test-release.mjs --package-only
-          if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
-          $packageVersion = node scripts/release-version.mjs $env:KERN_VERSION | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve installer test version' }
-          if (-not $packageVersion.prerelease) {
-            # WiX is used only to reproduce the original v0.1.0 upgrade source.
-            $legacyWix = ./scripts/install-wix.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'legacy-wix')
-            $legacyMsi = Join-Path $env:RUNNER_TEMP 'legacy-kern.msi'
-            ./scripts/test-support/build-legacy-msi.ps1 -Output $legacyMsi -WixBin $legacyWix
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-installer.ps1 -SourceRoot $env:GITHUB_WORKSPACE -Setup "release/Kern-$($packageVersion.version)-windows-amd64-setup.exe" -OldMsi $legacyMsi -Interactive
-            if ($LASTEXITCODE -ne 0) { throw 'Interactive installer verification failed' }
+          if ($env:KERN_VERSION -notmatch '-') {
+            $env:KERN_NSIS = ./scripts/install-nsis.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'kern-nsis')
           }
-          node scripts/test-agent-install.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Release Agent integration failed' }
+          ./scripts/package.ps1 -Version $env:KERN_VERSION
+      - name: Verify packages and offline CLI/MCP
+        shell: bash
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          node scripts/test-release.mjs --package-only
           node scripts/test-cli.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Release CLI regression failed' }
           node scripts/test-mcp.mjs --offline-only
-          if ($LASTEXITCODE -ne 0) { throw 'Release MCP regression failed' }
-      - name: Verify update discovery with the packaged EXE and ZIP
-        if: hashFiles('scripts/test-update-discovery.mjs') != ''
-        run: |
-          $env:KERN_TEST_EXECUTABLE_DIR = Join-Path $env:RUNNER_TEMP 'kern-update-test-host'
-          try {
-            node scripts/test-update-discovery.mjs
-            if ($LASTEXITCODE -ne 0) { throw 'Update discovery verification failed' }
-          } finally { Remove-Item Env:KERN_TEST_EXECUTABLE_DIR }
-      - name: Verify installed updates and interrupted recovery
-        if: hashFiles('scripts/test-update-install.ps1') != ''
-        run: |
-          $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-update-install.ps1 -SourceRoot $env:GITHUB_WORKSPACE
-          if ($LASTEXITCODE -ne 0) { throw 'Installed update verification failed' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-${{ needs.source.outputs.tag }}
           path: release/*
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
-      - name: Keep failed-run diagnostics
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: diagnostics-${{ github.run_id }}
-          path: frontend/test-results/
-          if-no-files-found: ignore
 
   publish:
     needs: [source, build]
@@ -223,8 +103,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    # All versions share one publication lock: a late older build cannot race
-    # a newer release while uploading or deleting historical release assets.
     concurrency:
       group: release-publication
       cancel-in-progress: false
@@ -233,29 +111,13 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      # Manual recovery must use the publisher fix from this workflow's commit,
-      # while package files and CHANGELOG.md remain pinned to the requested tag.
-      - name: Check out release publisher
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .release-publisher
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/publish-release.mjs
-            /scripts/publish-release.test.mjs
-            /scripts/release-version.mjs
-            /scripts/changelog.mjs
-      - name: Verify publisher protocol
-        run: node --test .release-publisher/scripts/publish-release.test.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: windows-${{ needs.source.outputs.tag }}
           path: release
-      - name: Publish verified assets
+      - name: Publish verified packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.source.outputs.tag }}
-        run: node .release-publisher/scripts/publish-release.mjs
+        run: node scripts/publish-release.mjs

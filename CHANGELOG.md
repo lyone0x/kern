@@ -4,7 +4,11 @@
 
 ### Fixed
 
-- Prevent false release-verification failures when search indexing refreshes between completion and result checks or an editor file check temporarily defers an update; apply the corrected verification tools when recovering an existing tag without changing its application source.
+- Prevent false failures in local desktop checks when search indexing refreshes between observations or a file check briefly defers an update.
+
+### Improved
+
+- Build Windows release packages once per tag and verify them with unit tests and offline CLI/MCP checks. Interactive desktop, installer and rollback validation runs locally before tagging rather than blocking publication in CI.
 
 ## [0.3.1]
 

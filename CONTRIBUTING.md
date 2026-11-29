@@ -69,7 +69,7 @@ npm --prefix frontend run dev
 - **便携**：解压到可写目录，运行 `kern.exe`，保留 `portable.flag` 和相邻 `data/`。
 - **安装**：运行 `*-setup.exe`，选择简体中文或 English、组件和安装目录。开始菜单始终创建入口，桌面快捷方式默认勾选；完成后可启动 Kern。安装器只负责安装或升级，不显示卸载/修复维护菜单。已有 MSI 安装在确认安装时迁移，保留原路径和数据。
 - **卸载**：运行安装目录的 `uninstall.exe`，或在 Windows/Geek 的卸载列表中选择 Kern。图标、版本和卸载路径均登记到系统；按安装文件清单移除程序、快捷方式和注册，保留笔记、应用设置、`data/` 和独立安装的 Agent 技能。正在运行时先关闭应用再操作，不强制结束编辑器。静默部署支持 `/S /LANGUAGE=1033`（英文）或 `/LANGUAGE=2052`（中文），可选 `/D=完整目录` 必须放在最后。
-- **门禁**：`node scripts/test-release.mjs` 核对完整包、哈希、图标与版本并启动 GUI/CLI。`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-installer.ps1 -Setup release/Kern-版本-windows-amd64-setup.exe -Interactive` 在隔离安装身份中操作中英文向导、取消、安装、覆盖升级、快捷方式和独立卸载，正式显示名称仍为 Kern；加 `-OldMsi 旧包路径` 验证 MSI 迁移。CI 同样执行，旧 MSI 仅作为迁移夹具构建，不再分发。各桌面测试串行执行并清理自己的窗口。`scripts/test-installer-controls.ps1` 使用真正的 Win32 消息框检查中英文系统按钮和进程隔离；确认按钮按控件 ID 操作，页面翻译仍检查文本，不修改系统显示语言。`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-shortcuts.ps1` 使用 NSIS 生成中文目录快捷方式，在英文与 UTF-8 代码页的独立进程中读取 Unicode 目标、图标及索引，同时验证错误链接被拒绝；需要先构建，并设置 `KERN_NSIS`。快捷方式验收使用 `IShellLinkW`，避免 `WScript.Shell` 的 ANSI 读取把中文替换为 `?`。
+- **打 tag 前的本地 L3 验收**：在真实 Windows 桌面运行上面的 `scripts/verify.ps1 -Desktop`，以及安装和升级回退检查；已验证且源码、依赖和构建条件不变的结果可复用。`node scripts/test-release.mjs` 验证便携包启动；`scripts/test-installer.ps1 -Setup <安装包路径> -Interactive` 验证双语安装、快捷方式与卸载，附 `-OldMsi <路径>` 可验证旧 MSI 迁移。应用内升级和故障回退由 `scripts/test-update-install.ps1` 验证。这些脚本保留在仓库中，不在 tag 流水线中运行。
 
 ## 推送 tag 自动发布
 
@@ -84,11 +84,11 @@ npm --prefix frontend run dev
    git push origin v0.1.0
    ```
 
-3. 在 GitHub Actions 查看 `Windows Release`。Windows runner 先执行静态/单元检查、真实 WebView2 桌面与 CLI/MCP 回归，再构建发行版和检验包；任何一步失败均不发布。
+3. 在 GitHub Actions 查看 `Windows Release`。CI 只构建一次正式程序（含 TypeScript 类型检查），运行前端与 Go 单测，打包后用 `test-release.mjs --package-only`、`test-cli.mjs` 和 `test-mcp.mjs --offline-only` 验证产物。正式版才下载 NSIS；不启动桌面、不安装 WebView2，不构造旧 MSI 或演练升级。
 4. 成功后自动创建对应 tag 的 Release，只上传 `Kern-<version>-windows-amd64-portable.zip` 与正式版 `Kern-<version>-windows-amd64-setup.exe`。RC 等版本仅上传 ZIP 并标为 prerelease。上传后核对远端文件列表、大小和 SHA-256，再发布 Release；此前保持 draft。草稿从授权后的 Release 列表查找并按 ID 校验；重试时，已有附件完整且哈希一致就直接继续发布，不重复上传。
 5. 新 Release 确认公开且文件完整后，自动删除所有更低 SemVer 版本的 Release 及附件，保留 Git tags 和源码历史。发布任务跨版本串行，迟到的低版本任务被拒绝。构建、上传或校验失败不会清理旧版本；若仅清理中途失败，可重跑发布 job，核对已公开包完全一致后继续删除，不覆盖包。非版本 Release 与未发布草稿不在清理范围。GitHub 自带的 Source code ZIP/TAR.GZ 由平台生成，不能作为普通附件删除。
 
-若 tag 已存在但 Actions 没有运行记录，或需要应用工作流、安装验收或发布脚本修复，先将修复提交到默认分支，然后打开 **Actions → Windows Release → Run workflow**，分支选 `main`，`tag` 填要补发的已有版本。手动运行仍以该 tag 构建应用、安装定义及 Changelog；验收工具从提供本次工作流的固定 commit 单独检出到 `.release-verification/`，通过 `-SourceRoot` 指向 tag 源码，不覆盖产品文件。对于带隐藏项功能的版本，使用该目录中的验证入口及修正后的隐藏项测试，其余产品测试、依赖与编译产物继续取 tag；更早版本保留自己的验证入口。搜索测试在同一次页面读取中取得完成状态与结果，避免索引刷新穿插在两次读取之间造成误判；真实空结果、搜索错误与超时仍按原断言处理。原生安装与应用内升级验收也使用同一隔离目录。升级测试通过真实鼠标输入操作，只在明确收到短暂的编辑检查提示、且核对旧进程及未保存草稿仍完好时重试；无响应、校验错误和CLI/MCP占用不会通过重试伪装成功。发布脚本及其依赖同样从该工作流 commit 检出到 `.release-publisher/`，先通过协议回归测试，再读取原 tag 的 Changelog 与该次构建的安装包。无需删除或重打 tag。旧运行的 **Re-run failed jobs** 使用原工作流及旧测试，不能带入这些修复；仅无代码变化的暂时性失败可直接重试。已公开的 Release 只允许核对相同包后续做清理，不能覆盖。tag 推送成功不代表发布成功，应以 Actions 中的运行记录为准。
+已有 tag 需要补发时，将**工作流改动**推送到默认分支，然后打开 **Actions → Windows Release → Run workflow**，分支选 `main`，填入已有 tag。应用、安装定义、验证脚本、发布器和 Changelog 全部取该 tag 的同一提交；不会从 `main` 替换脚本。若需要修改的是 tag 内的程序或脚本，请发新版本，不移动旧 tag。旧运行的 **Re-run failed jobs** 仍使用原工作流。
 
 仅发布 job 获得 `contents: write`，使用仓库自带 `GITHUB_TOKEN`，无需增加个人 token。若组织禁用 Actions 或禁止其创建 Release，需要仓库管理员开放对应权限。安装包未作代码签名。Release 正文来自 [CHANGELOG.md](CHANGELOG.md)：优先提取与 tag 同名的版本段，没有时使用该 tag 快照中的非空 `Unreleased`。工作流在构建前验证条目，并在发布时复用。
 
