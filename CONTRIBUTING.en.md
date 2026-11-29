@@ -58,6 +58,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 -Desk
 
 These run Go tests/vet/module checks, frontend types/tests, release-script tests, Agent installation checks and real desktop/CLI/MCP regressions. GUI tests must run sequentially because a Windows user has one Kern desktop pipe. Each test uses isolated notes and settings; close your personal Kern window first.
 
+With `KERN_NSIS` set and real packages in `release/`, `scripts/verify.ps1 -UpdatePackages` checks update discovery and download integrity using the development host. `scripts/verify.ps1 -UpdateInstall` builds two isolated versions of the current updater and exercises native install/restart, draft and proposal protection, CLI/MCP occupation, partial-copy failure and interrupted recovery. These fixtures do not imply that the published 0.2.0 has an updater. `scripts/test-integration.mjs` checks property/image/Agent interactions and four actual window sizes; it is included in `-Desktop`. Installation tests do not change the user's real installation identity or personal notes.
+
 Useful individual commands include `npm --prefix frontend run typecheck`, `npm --prefix frontend test`, `go test ./...`, and `go vet ./...`. `node scripts/test-cli.mjs` checks the compiled offline entry; `node scripts/test-ipc.mjs` starts the GUI, CLI and second instance to verify routing and shutdown.
 
 A standalone `npm --prefix frontend run build` produces a browser frontend. Use the desktop build script to produce executable desktop assets again before compiling the GUI.

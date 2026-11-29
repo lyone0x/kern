@@ -90,7 +90,16 @@ func prepare(t *target, m Mutation) (Edit, error) {
 
 // Check again at the commit point, including each sharing-lock retry. A new
 // file is published with a non-replacing hard link: an intervening creator wins.
-func commitBytes(ctx context.Context, t *target, e Edit, guard func() error) error {
+func commitBytes(ctx context.Context, t *target, e Edit, guard func() error, publish func(func() error) error) error {
+	commit := func(action func() error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if publish != nil {
+			return publish(action)
+		}
+		return action()
+	}
 	tmp := ".kern.tmp." + agent.NewID()
 	f, err := t.parent.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -117,7 +126,7 @@ func commitBytes(ctx context.Context, t *target, e Edit, guard func() error) err
 			}
 		}
 		if e.Record.Before == "" {
-			err := t.parent.Link(tmp, t.name)
+			err := commit(func() error { return t.parent.Link(tmp, t.name) })
 			if os.IsExist(err) {
 				return errs.New("ALREADY_EXISTS", "目标文档已存在。", nil)
 			}
@@ -133,10 +142,10 @@ func commitBytes(ctx context.Context, t *target, e Edit, guard func() error) err
 		if mode&0200 == 0 {
 			return errs.New("PERMISSION_DENIED", "文档为只读。", nil)
 		}
-		return t.parent.Rename(tmp, t.name)
+		return commit(func() error { return t.parent.Rename(tmp, t.name) })
 	})
 }
-func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, session *agent.Session) (any, error) {
+func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, session, observer *agent.Session) (any, error) {
 	t, err := locate(allowed, m.Path)
 	if err != nil {
 		return nil, err
@@ -146,19 +155,29 @@ func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, se
 	if err != nil {
 		return nil, err
 	}
+	e.Record = agent.RecordContext(ctx, e.Record)
 	if e.Record.Before == e.Record.After {
+		if observer != nil {
+			observer.ObserveContext(ctx, m.Command, t.path, m.Section, e.Record.After)
+		}
 		return map[string]any{"path": t.path, "version": e.Record.After, "changed": false}, nil
 	}
 	hist := agent.NewHistory(dir)
+	if observer != nil {
+		hist = observer.History
+	}
 	g := publishGuard{session: session, path: t.path, version: e.Record.Before}
 	defer g.close()
 	stage := func() (any, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		r, err := session.Stage(e.Record, e.Before, e.After)
+		r, err := session.Stage(ctx, e.Record, e.Before, e.After)
 		if err != nil {
 			return nil, err
+		}
+		if observer != nil {
+			observer.RecordCall(ctx, r)
 		}
 		return map[string]any{"path": t.path, "version": r.Before, "activityId": r.ID, "status": "staged", "changed": false}, nil
 	}
@@ -170,25 +189,40 @@ func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, se
 			return nil, err
 		}
 	}
-	r, err := hist.Apply(ctx, e.Record, e.Before, func() error {
-		return errs.Wrap(commitBytes(ctx, t, e, func() error {
-			if err := g.check(ctx); err != nil {
+	check := func() error {
+		if observer != nil {
+			if err := observer.CheckWrite(ctx); err != nil {
 				return err
 			}
+		}
+		return g.check(ctx)
+	}
+	publish := func(action func() error) error {
+		final := func() error {
 			if session != nil && session.BeforeWrite != nil {
 				session.BeforeWrite(t.path, e.Record.After)
 			}
-			return ctx.Err()
-		}), "SAVE_FAILED", "写入文档失败。")
+			return action()
+		}
+		if observer != nil {
+			return observer.CommitWrite(ctx, final)
+		}
+		return final()
+	}
+	r, err := hist.Apply(ctx, e.Record, e.Before, func() error {
+		return errs.Wrap(commitBytes(ctx, t, e, check, publish), "SAVE_FAILED", "写入文档失败。")
 	})
 	if codeIs(err, "DRAFT_NOW_DIRTY") {
+		// The failed disk attempt remains in the audit. The separate proposal
+		// gets its own ID so the activity list never contains duplicate keys.
+		e.Record.ID = ""
 		return stage()
+	}
+	if observer != nil && r.Status != "" {
+		observer.RecordCall(ctx, r)
 	}
 	if err != nil {
 		return nil, err
-	}
-	if session != nil {
-		session.Applied(r)
 	}
 	return map[string]any{"path": t.path, "version": r.After, "activityId": r.ID, "status": "applied", "changed": true}, nil
 }

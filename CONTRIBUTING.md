@@ -50,6 +50,8 @@ npm --prefix frontend run dev
 
 `npm --prefix frontend run typecheck` 和 `npm --prefix frontend test` 检查前端。完成一次桌面构建后执行 `go test ./...` 检查 Go 模块。单独的 `npm --prefix frontend run build` 生成浏览器版 `frontend/dist/`；生成桌面 exe 请始终使用 `make build`。关闭 Kern 后，`node scripts/test-cli.mjs` 检验发布版离线文件操作，`node scripts/test-ipc.mjs` 会在独立临时目录实际启动发布 GUI、CLI 和第二实例，检验路由、窗口复用与退出释放。
 
+完整入口回归使用 `scripts/build.ps1 -Development` 后运行 `scripts/verify.ps1 -Desktop`，其中 `scripts/test-integration.mjs` 交叉验证属性、图片与 Agent，并检查四种实际窗口尺寸。设置 `KERN_NSIS` 且已有 `release/` 包后，`scripts/verify.ps1 -UpdatePackages` 验证开发宿主的更新检查与下载；`scripts/verify.ps1 -UpdateInstall` 构建当前更新器的两个隔离版本，实测安装重启、草稿/建议保护、CLI/MCP占用、复制失败及中断回退。这不表示已发布的0.2.0具有更新器。桌面验收串行，测试使用独立安装身份、笔记和配置，保留用户真实安装。
+
 ## 设计依据
 
 公开范围与限制以 [发行说明](guide/RELEASE_NOTES.md) 为入口，Agent 行为以 [英文技能](skills/kern/SKILL.md) 为入口。维护者的详细需求、设计和验收文档保存在本地 `docs/`，不作为克隆后构建的前置依赖。

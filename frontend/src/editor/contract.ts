@@ -1,6 +1,7 @@
 export interface Heading { id: string; level: number; text: string; position: number }
 export interface EditorViewport { anchor: number; head: number; scrollRatio: number; scrollTop?: number }
 export interface EditorHandle {
+  context(target: HTMLElement, point?: { x: number; y: number }): import('./context').EditorContext | null
   getMarkdown(): string
   insertImage(src: string): void
   setDropPoint?(x: number, y: number): void

@@ -1,1 +1,29 @@
-.agent-row{display:flex;align-items:center;height:28px;min-width:0}.agent-row .file-row{flex:1;min-width:0}.agent-row .icon-button{width:24px;height:24px}.agent-snapshot{flex:1;min-height:0;overflow:hidden}.agent-snapshot .cm-editor{height:100%;background:var(--card);color:var(--text)}.agent-snapshot .cm-scroller{overflow:auto;font:12px/1.75 'JetBrains Mono',Consolas,monospace}.agent-changed-line{background:var(--tinted-tab);border-inline-start:2px solid var(--accent)}.agent-status{color:var(--accent);white-space:nowrap}
+.agent-row{display:flex;align-items:center;height:28px;min-width:0}.agent-row .file-row{flex:1;min-width:0}.agent-row .icon-button{width:24px;height:24px}.agent-snapshot{flex:1;min-height:0;overflow:hidden}.agent-snapshot .cm-editor{height:100%;background:var(--card);color:var(--text)}.agent-snapshot .cm-scroller{overflow:auto;font:12px/1.75 'JetBrains Mono',Consolas,monospace}.agent-changed-line{background:var(--tinted-tab);border-inline-start:2px solid var(--accent)}
+.workspace-panes { display: contents; }
+.workspace-panes[aria-hidden="true"] > * { visibility: hidden; }
+.space-overview { position: absolute; inset: 0 6px; z-index: 50; display: flex; flex-direction: column; }
+.space-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 360px)); align-content: start; gap: 20px; padding: 24px; overflow: auto; }
+.space-card { display: flex; flex-direction: column; min-width: 0; text-align: left; border-radius: 6px; padding: 4px; }
+.space-card:hover { background: var(--hover); }
+.space-card[aria-current=true] .space-preview { border-color: var(--tinted-tab-border); }
+.space-preview { width: 100%; height: 180px; border: 1px solid var(--border); border-radius: 6px; background: var(--code-bg); overflow: hidden; }
+.space-preview-bar { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--frame); border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); }
+.space-preview-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-preview-body { display: block; padding: 12px; font-size: 12px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow: hidden; }
+.space-preview-activity { display: flex; gap: 8px; height: 28px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.space-preview-activity small { overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: 11px; }
+.space-card-name { display: flex; align-items: center; gap: 7px; min-width: 0; height: 28px; padding: 0 4px; margin-top: 6px; }
+.space-card-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.space-card-name > span { margin-left: auto; font-size: 11px; color: var(--accent); }
+.space-card-status { padding: 0 4px; color: var(--text-muted); line-height: 1.75; }
+.space-entry { position: relative; }
+.space-entry.is-running::before { content: ''; position: absolute; inset: 1px; border-radius: 50%; border: 1px solid var(--tinted-tab-border); border-top-color: var(--accent); border-right-color: var(--accent); box-shadow: 0 0 4px var(--tinted-tab-border); animation: space-activity 900ms linear infinite; pointer-events: none; }
+.space-entry-count { position: absolute; right: -1px; bottom: -1px; min-width: 12px; height: 12px; padding: 0 2px; font-size: 9px; line-height: 12px; border-radius: 4px; background: var(--accent-fill); color: var(--accent-fg); font-variant-numeric: tabular-nums; }
+.space-entry-dot { position: absolute; right: 1px; top: 1px; width: 4px; height: 4px; background: var(--accent); border-radius: 50%; }
+.task-status { color: var(--text-muted); font-size: 11px; }
+.editor-card[aria-label="Agent 查看区"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.space-overview .panel-actions, .editor-card[aria-label="Agent 查看区"] .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.agent-task-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@keyframes space-activity { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .space-entry.is-running::before { animation: none; } }
+@media (max-width: 900px) { .space-grid { padding: 16px; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }

@@ -114,6 +114,7 @@ Var MenuDir
 Var Parameters
 Var ExistingVersion
 Var MutexHandle
+Var Updating
 
 Function ShellFolders
   SetShellVarContext current
@@ -138,6 +139,12 @@ Function .onInit
   SetRegView 64
   Call ShellFolders
   ${GetParameters} $Parameters
+  StrCpy $Updating "0"
+  ClearErrors
+  ${GetOptions} $Parameters "/UPDATE" $0
+  ${IfNot} ${Errors}
+    StrCpy $Updating "1"
+  ${EndIf}
   ; Explicit language selection is useful for deployment; otherwise ask the user.
   ClearErrors
   ${GetOptions} $Parameters "/LANGUAGE=" $0
@@ -150,7 +157,11 @@ Function .onInit
       Quit
     ${EndIf}
   ${Else}
-    !insertmacro MUI_LANGDLL_DISPLAY
+    ${If} $Updating == "1"
+      ReadRegStr $LANGUAGE HKCU "${InstallKey}" "Language"
+    ${Else}
+      !insertmacro MUI_LANGDLL_DISPLAY
+    ${EndIf}
   ${EndIf}
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Kern requires Windows x64."
@@ -207,6 +218,14 @@ Function .onInit
       StrCpy $PreviousDir $PreviousDir -1
     ${EndIf}
     StrCpy $INSTDIR $PreviousDir
+    ; EXE upgrades preserve recorded choices. The legacy MSI never offered
+    ; these optional components, so its first EXE migration keeps UI defaults.
+    ${If} $LegacyProduct == ""
+      Call RestoreChoices
+    ${EndIf}
+  ${ElseIf} $Updating == "1"
+    SetErrorLevel 2
+    Quit
   ${EndIf}
 FunctionEnd
 
@@ -273,6 +292,23 @@ FunctionEnd
 !insertmacro CheckNotRunning ""
 !insertmacro CheckNotRunning "un."
 
+!macro CommitFile NAME
+  ClearErrors
+  CopyFiles /SILENT "$PLUGINSDIR\payload\${NAME}" "$INSTDIR\${NAME}.kern-new"
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::MoveFileExW(w "$INSTDIR\${NAME}.kern-new", w "$INSTDIR\${NAME}", i 9) i.r0'
+    ${If} $0 == 0
+      SetErrors
+    ${EndIf}
+  ${EndIf}
+  ${If} ${Errors}
+    Delete "$INSTDIR\${NAME}.kern-new"
+    MessageBox MB_ICONSTOP "$(WriteFailed)" /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+!macroend
+
 Section "$(CoreText)" Core
   SectionIn RO
   Call ValidateDirectory
@@ -281,6 +317,7 @@ Section "$(CoreText)" Core
   ; Decompress everything before touching an existing installation.
   SetOutPath "$PLUGINSDIR\payload"
   File /r "${Payload}\*"
+  File "${Assets}\installed-files.json"
   WriteUninstaller "$PLUGINSDIR\payload\uninstall.exe"
   ; Check the destination before removing a legacy installation. A failed
   ; permission probe must leave the old registered product and files intact.
@@ -303,7 +340,7 @@ Section "$(CoreText)" Core
   ${EndIf}
   ClearErrors
   CreateDirectory "$INSTDIR"
-  CopyFiles /SILENT "$PLUGINSDIR\payload\*" "$INSTDIR"
+  !include "${Assets}\install.nsh"
   ${If} ${Errors}
     MessageBox MB_ICONSTOP "$(WriteFailed)" /SD IDOK
     SetErrorLevel 2
@@ -315,6 +352,10 @@ Section "$(CoreText)" Core
   WriteRegStr HKCU "${InstallKey}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${InstallKey}" "Version" "${Version}"
   WriteRegStr HKCU "${InstallKey}" "Language" "$LANGUAGE"
+  Call SaveChoices
+!ifdef TestShellRoot
+  WriteRegStr HKCU "${InstallKey}" "TestShellRoot" "${TestShellRoot}"
+!endif
   WriteRegStr HKCU "${UninstallKey}" "DisplayName" "Kern"
   WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "${Version}"
   WriteRegStr HKCU "${UninstallKey}" "Publisher" "Kern"
@@ -339,6 +380,35 @@ Section "$(OpenWithText)" OpenWith
   WriteRegStr HKCU "Software\Classes\${FileExtension}\OpenWithProgids" "${FileClass}" ""
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
+Function RestoreChoices
+  ClearErrors
+  ReadRegDWORD $0 HKCU "${InstallKey}" "DesktopShortcut"
+  ${If} ${Errors}
+    StrCpy $0 0
+    ${If} ${FileExists} "$DesktopDir\Kern.lnk"
+      StrCpy $0 1
+    ${EndIf}
+  ${EndIf}
+  SectionSetFlags ${Desktop} $0
+  ClearErrors
+  ReadRegDWORD $0 HKCU "${InstallKey}" "OpenWith"
+  ${If} ${Errors}
+    StrCpy $0 0
+    ReadRegStr $1 HKCU "Software\Classes\${FileClass}\shell\open\command" ""
+    ${If} $1 != ""
+      StrCpy $0 1
+    ${EndIf}
+  ${EndIf}
+  SectionSetFlags ${OpenWith} $0
+FunctionEnd
+Function SaveChoices
+  SectionGetFlags ${Desktop} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  WriteRegDWORD HKCU "${InstallKey}" "DesktopShortcut" $0
+  SectionGetFlags ${OpenWith} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  WriteRegDWORD HKCU "${InstallKey}" "OpenWith" $0
+FunctionEnd
 Function LaunchKern
   SetOutPath "$INSTDIR"
   ExecShell "open" "$INSTDIR\kern.exe"

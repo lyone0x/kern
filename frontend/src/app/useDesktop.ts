@@ -5,6 +5,7 @@ import { sessionSnapshot, useAppStore } from './store'
 import { startDocumentSync } from './documentSync'
 import { startDesktopOpens } from './desktopOpens'
 import { startAgentSync } from './agentSync'
+import { startUpdateSync } from './updateState'
 
 export function useDesktop() {
   useEffect(() => {
@@ -17,9 +18,10 @@ export function useDesktop() {
     const report = (error: unknown) => useAppStore.getState().notify(appError(error).message)
     void platform.onCloseRequested!(useAppStore.getState().requestCloseWindow).then(off => { if (disposed) off(); else offClose = off }).catch(report)
     const stopAgent = startAgentSync()
+    const stopUpdates = startUpdateSync()
     const stopSync = startDocumentSync()
     const stopOpens = startDesktopOpens()
-    void useAppStore.getState().initialize()
+    void useAppStore.getState().initialize().catch(report)
     const offState = useAppStore.subscribe(state => {
       if (state.startup !== 'ready' || state.closingWindow) return
       const session = JSON.stringify(sessionSnapshot(state))
@@ -38,6 +40,6 @@ export function useDesktop() {
         }
       }
     })
-    return () => { disposed = true; offClose?.(); offState(); stopAgent(); stopSync(); stopOpens(); clearTimeout(timer) }
+    return () => { disposed = true; offClose?.(); offState(); stopAgent(); stopUpdates(); stopSync(); stopOpens(); clearTimeout(timer) }
   }, [])
 }

@@ -7,10 +7,11 @@ import (
 )
 
 type WorkspaceService struct {
-	LockFiles      fileLane
-	Workspace      *workspace.Service
-	RootsChanged   func(context.Context, []string)
-	EntriesChanged func([]string)
+	LockFiles         fileLane
+	Workspace         *workspace.Service
+	RootsChanged      func(context.Context, []string)
+	EntriesChanged    func([]string)
+	VisibilityChanged func(context.Context, bool)
 }
 
 func (s *WorkspaceService) rootsChanged(ctx context.Context, roots []string, err error) ([]string, error) {
@@ -47,6 +48,15 @@ func (s *WorkspaceService) PinFileDir(ctx context.Context, path string) ([]strin
 	defer unlock()
 	roots, err := s.Workspace.PinFileDir(ctx, path)
 	return s.rootsChanged(ctx, roots, err)
+}
+func (s *WorkspaceService) SetShowHidden(ctx context.Context, show bool) error {
+	if err := s.Workspace.SetShowHidden(ctx, show); err != nil {
+		return err
+	}
+	if s.VisibilityChanged != nil {
+		s.VisibilityChanged(ctx, show)
+	}
+	return nil
 }
 func (s *WorkspaceService) ListDir(ctx context.Context, path string) ([]workspace.Entry, error) {
 	return s.Workspace.ListDir(ctx, path)

@@ -19,14 +19,24 @@ try {
   if($LASTEXITCODE -ne 0){throw 'Cannot render installer artwork'}
   $delete=Join-Path $tmp 'delete.nsh'
   $lines=@('# Exact owned-file list generated from the packaged payload.')
+  $names=@(Get-ChildItem -LiteralPath $Payload -Recurse -File | ForEach-Object { $_.FullName.Substring($Payload.Length+1).Replace('\','/') })
+  [IO.File]::WriteAllText((Join-Path $tmp 'installed-files.json'),(ConvertTo-Json -InputObject @($names + 'uninstall.exe')),(New-Object Text.UTF8Encoding($false)))
+  $install=@('# Atomic replacement of each packaged file. The update helper retains the previous complete set.')
   foreach($item in Get-ChildItem -LiteralPath $Payload -Recurse -File){
     $name=$item.FullName.Substring($Payload.Length+1)
     if($name -match '["$\r\n]'){throw 'Unsafe payload filename'}
     $lines+='Delete "$INSTDIR\'+$name+'"'
+    $parent=Split-Path -Parent $name
+    if($parent){$install+='CreateDirectory "$INSTDIR\'+$parent+'"'}
+    $install+='!insertmacro CommitFile "'+$name+'"'
   }
   foreach($item in (Get-ChildItem -LiteralPath $Payload -Recurse -Directory|Sort-Object {$_.FullName.Length} -Descending)){
     $lines+='RMDir "$INSTDIR\'+$item.FullName.Substring($Payload.Length+1)+'"'
   }
+  $lines+='Delete "$INSTDIR\installed-files.json"'
+  $install+='!insertmacro CommitFile "uninstall.exe"'
+  $install+='!insertmacro CommitFile "installed-files.json"'
+  [IO.File]::WriteAllLines((Join-Path $tmp 'install.nsh'),$install,(New-Object Text.UTF8Encoding($false)))
   [IO.File]::WriteAllLines($delete,$lines,(New-Object Text.UTF8Encoding($false)))
   $arguments=@('/INPUTCHARSET','UTF8','/WX','/V2',"/DVersion=$Version","/DPayload=$Payload","/DOutput=$Output","/DSource=$root","/DAssets=$tmp","/DDeleteList=$delete")
   if($TestScope){

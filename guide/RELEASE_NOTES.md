@@ -1,18 +1,48 @@
 # Kern 发行说明
 
-[English](https://github.com/lyone0x/kern/blob/main/guide/RELEASE_NOTES.en.md) | [简体中文](https://github.com/lyone0x/kern/blob/main/guide/RELEASE_NOTES.md)
+[English](RELEASE_NOTES.en.md) | [简体中文](RELEASE_NOTES.md)
 
-Kern 首个公开版本，面向 Windows 10/11 x64，需要 Microsoft Edge WebView2 Runtime。
+Kern 支持 Windows 10/11 x64，需要 Microsoft Edge WebView2 Runtime。桌面界面使用中文，安装器支持简体中文和 English；Agent Skill、MCP 指引和接入指南提供英文内容。各版本改动见 [Changelog](https://github.com/lyone0x/kern/blob/main/CHANGELOG.md)。
 
-- 多目录工作区、标签与会话恢复，预览 / 源码编辑、自动保存和外部修改冲突保护。
-- GFM 表格、任务列表、数学公式、Mermaid、同目录图片资源，快速打开与全文搜索。
-- 配套 `kern-cli.exe` 和 Stdio MCP；章节级操作、Agent 暂存建议、双空间观察、暂停及按版本撤回。
+## 当前能力
 
-使用便携版时解压 ZIP 后运行 `kern.exe`，保留 `portable.flag`，配置存于旁边的 `data/`。正式版提供 EXE 安装器，支持中文/英文，安装目录选择、开始菜单入口和默认勾选的桌面快捷方式；完成后可启动 Kern。安装器只安装/升级，卸载使用安装目录的 `uninstall.exe` 或系统卸载列表。卸载保留笔记、设置和个人 Agent 技能。已有 MSI 可直接迁移，保留原路径与数据。仅添加 Markdown 的“打开方式”，不替换默认应用。Agent 接入见 ZIP / 安装目录的 `guide/AGENT_SETUP.md`；运行 `integrations/install-agent.ps1` 可将 `skills/kern/SKILL.md` 安装到 Codex、Claude Code 或 Pi。`SKILL.zn.md` 是中文阅读参考，正式技能为英文。MCP 可通过客户端自己的注册命令接入。只需下载安装 EXE 或便携 ZIP 其中一个，两者都包含桌面程序、CLI、许可证和 Agent 接入文件。
+- 多目录工作区、标签与会话恢复，预览 / 源码编辑、自动保存和外部修改保护。标签拥挤时缩为图标，仅选中标签显示关闭按钮，完整名称仍可查看。
+- 可折叠的 YAML/TOML 文档属性原文编辑区。编辑正文保留未修改属性的格式；属性语法错误局部提示，不因此锁定整篇源码。
+- 表格、任务、公式、Mermaid、图片导入和编辑右键。新图写入 `.assets/`，已有图片位置保持；选择图片可以查看、复制路径。
+- 一个“显示隐藏项”开关统一文件树、快速打开与全文搜索。普通目录即使为空也保留，显式打开的文档仍可查找。
+- 命名 Agent 任务空间、真实调用状态、单任务 / 全局暂停写入、任务历史及待审阅建议恢复。切换空间保留编辑现场；接受建议先修改草稿，保存才写盘。任务组织操作，不创建笔记副本，也不镜像外部聊天。
+- 配套 `kern-cli.exe` 和 Stdio MCP，共用目录授权、版本校验、在线 / 离线路由，并兼容没有任务 ID 的既有调用。
 
-已知限制：部分启动、内存和独立 CLI 耗时尚未达到产品性能目标；原生 100% / 125% / 150% DPI 和逐款 Windows 输入法候选窗尚待人工验收。带 YAML / TOML 元数据的文档使用源码模式保护原文。跨标签、跨模式撤销历史和精确跨模式位置映射尚未完成；普通 Markdown 文件拖入打开、离线 `doc open --launch` 自动拉起窗口及连续的 Agent 处理中进度流尚未实现，可分别使用文件打开入口、先启动 GUI 和已完成操作流。程序未作代码签名。
+## 安装与接入
 
-公开接入说明与发行范围位于 `guide/`，开发规范与本机详细验收记录保留在本地 `docs/`，不随发行包分发。构建流程通过功能测试才上传；硬件性能指标与人工视觉检查不由 CI 替代。
+从 [Releases](https://github.com/lyone0x/kern/releases/latest) 选择安装 EXE 或便携 ZIP 其中一个即可。两者都包含桌面程序、CLI、许可证和 Agent 接入文件。
 
+**安装版：** 选择语言、组件及安装目录。始终创建开始菜单入口，桌面快捷方式默认勾选、可取消。EXE 覆盖升级保留已记录的选择；旧 MSI 迁移保留原路径与数据。安装器只安装 / 升级，卸载使用安装目录的 `uninstall.exe` 或系统卸载列表；保留笔记、设置和个人 Agent 技能。“打开方式”登记不替换 Markdown 默认应用。
 
-Kern 使用 [Apache-2.0](https://github.com/lyone0x/kern/blob/main/LICENSE) 许可证。
+**便携版：** 解压到可写目录后运行 `kern.exe`，保留 `portable.flag` 和旁边的 `data/`。不要放在源码项目会被构建清理的 `dist/` 中。
+
+[Agent 接入指南](AGENT_SETUP.md) 说明 Skill 和 MCP 的安装方式。配套 `integrations/install-agent.ps1` 支持 Codex、Claude Code 和 Pi；`skills/kern/SKILL.md` 是正式英文技能，`SKILL.zn.md` 是中文阅读参考。
+
+## 更新 Kern
+
+0.2.0 没有更新器，需手动安装首个带更新能力的版本；之后的安装版可以按以下流程更新：
+
+1. 点击 Logo 打开“关于 Kern”，选择“检查更新”。后台默认每 24 小时至多检查一次稳定版，可在这里关闭自动检查。
+2. 选择下载新版。Kern 校验来源、大小、SHA-256 和文件类型，失败或取消后可重试。普通源码提交和预发布版本不会被作为稳定版更新。
+3. 安装版选择“重启并更新”，处理未保存文档，或取消后留在当前编辑器。保存失败、未解决冲突会阻止更新；若提示 CLI/MCP 占用，请关闭相应客户端会话后再试，Kern 不会强杀它们。
+4. 新版本重开已保存的文档会话。任务暂停和待审阅建议保留，接受建议前仍核对当前磁盘版本。安装未完成时保留或恢复旧版。
+
+便携版下载 ZIP 后手动替换：关闭 Kern 和 CLI/MCP，保留 `data/` 及笔记，再替换程序文件；不要用安装 EXE 覆盖便携目录。两种方式升级后，按接入指南从新发行包刷新已安装的 Agent Skill；应用不会自动覆写个人 Agent 配置。
+
+## 当前限制
+
+- 启动、包含 WebView2 的内存和独立 CLI 耗时仍有未达到产品预算的项目；测量结果与口径见[性能说明](BENCHMARKS.zh-CN.md)。
+- 原生 100% / 125% / 150% DPI 和逐款 Windows 输入法候选窗仍待验收。已检查原生 200% 缩放；组合输入模拟不能代表所有输入法。
+- 跨标签 / 跨模式撤销历史和精确跨模式位置映射尚未完成。大文件仍遵循独立的大小 / 行数源码模式规则。
+- 普通 Markdown 文件拖入打开、离线 `doc open --launch` 尚未实现；可使用文件打开入口，先启动 GUI 再请求界面复核。
+- 活动状态只代表 Kern 收到的调用，不代表外部 Agent 的思考或其他工具；暂停写入仅约束 Kern 修改。
+- 程序未作代码签名，下载完整性校验不等于 Windows 签名。受控升级中断测试不涵盖物理断电和磁盘硬件损坏。
+
+功能检查在自动上传前执行，硬件性能与人工视觉检查独立于 CI；工作流成功不表示全部 v1.0 目标均已达到。
+
+Kern 使用 [Apache-2.0](../LICENSE) 许可证。

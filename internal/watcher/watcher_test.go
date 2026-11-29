@@ -119,7 +119,7 @@ func TestDetachedFileFilteringAndWatchRelease(t *testing.T) {
 func TestNestedDirectoriesIgnoredPathsAndExpiry(t *testing.T) {
 	root := t.TempDir()
 	nested := filepath.Join(root, "folder")
-	ignored := filepath.Join(root, "node_modules")
+	ignored := filepath.Join(root, ".hidden")
 	os.Mkdir(nested, 0700)
 	os.Mkdir(ignored, 0700)
 	w, err := New(Callbacks{})

@@ -16,6 +16,10 @@ export function AnswerProbe(id: string, status: agent$0.Human): $CancellableProm
     return $Call.ByID(2017978724, id, status);
 }
 
+export function ArchiveTask(id: string, archived: boolean): $CancellablePromise<void> {
+    return $Call.ByID(4127072195, id, archived);
+}
+
 export function FinishPatch(id: string, accepted: boolean): $CancellablePromise<void> {
     return $Call.ByID(2192033699, id, accepted);
 }
@@ -36,12 +40,20 @@ export function MergePatch(id: string, version: string, draft: string): $Cancell
     return $Call.ByID(229265418, id, version, draft);
 }
 
+export function RetryRecovery(): $CancellablePromise<void> {
+    return $Call.ByID(2882276685);
+}
+
 export function RollbackActivity(id: string): $CancellablePromise<void> {
     return $Call.ByID(1458620537, id);
 }
 
 export function SetPaused(paused: boolean): $CancellablePromise<void> {
     return $Call.ByID(2183509442, paused);
+}
+
+export function SetTaskPaused(taskID: string, paused: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2675445851, taskID, paused);
 }
 
 export function TakeOverToHuman(id: string): $CancellablePromise<void> {

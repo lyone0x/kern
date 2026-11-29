@@ -21,6 +21,10 @@ export function Reload(path: string): $CancellablePromise<document$0.Document> {
     });
 }
 
+export function ResolveImagePath(path: string, reference: string): $CancellablePromise<string> {
+    return $Call.ByID(2953702474, path, reference);
+}
+
 export function Save(request: document$0.SaveRequest): $CancellablePromise<document$0.Document> {
     return $Call.ByID(2136945669, request).then(($result: any) => {
         return $$createType0($result);

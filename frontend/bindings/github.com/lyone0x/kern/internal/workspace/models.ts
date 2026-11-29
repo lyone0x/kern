@@ -9,6 +9,7 @@ export class Entry {
     "path": string;
     "name": string;
     "isDir": boolean;
+    "hidden": boolean;
 
     /** Creates a new Entry instance. */
     constructor($$source: Partial<Entry> = {}) {
@@ -20,6 +21,9 @@ export class Entry {
         }
         if (!("isDir" in $$source)) {
             this["isDir"] = false;
+        }
+        if (!("hidden" in $$source)) {
+            this["hidden"] = false;
         }
 
         Object.assign(this, $$source);

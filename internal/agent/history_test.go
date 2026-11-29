@@ -6,9 +6,77 @@ import (
 	"github.com/lyone0x/kern/internal/document"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
+
+func TestHistoryReadDoesNotWaitForEditorProbe(t *testing.T) {
+	h := NewHistory(t.TempDir())
+	reached, release, finished := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		_, err := h.Apply(t.Context(), Record{}, nil, func() error { close(reached); <-release; return nil })
+		finished <- err
+	}()
+	<-reached
+	read := make(chan error, 1)
+	go func() {
+		rows, err := h.List()
+		if err == nil && (len(rows) != 1 || rows[0].Status != "prepared") {
+			err = fmt.Errorf("expected pending intent, got %+v", rows)
+		}
+		read <- err
+	}()
+	select {
+	case err := <-read:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(300 * time.Millisecond):
+		t.Error("status read waited for editor probe")
+	}
+	close(release)
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHistoryCanBeObservedDuringConcurrentCalls(t *testing.T) {
+	h := NewHistory(t.TempDir())
+	if err := h.Append(t.Context(), Record{ID: NewID(), Status: "observed"}); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	failures := make(chan error, 4)
+	var readers sync.WaitGroup
+	for range 4 {
+		readers.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if _, err := h.List(); err != nil {
+					failures <- err
+					return
+				}
+			}
+		})
+	}
+	for range 80 {
+		if err := h.Append(t.Context(), Record{ID: NewID(), Status: "observed"}); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	close(stop)
+	readers.Wait()
+	close(failures)
+	for err := range failures {
+		t.Error(err)
+	}
+}
 
 func TestSnapshotLRUAndLogRotation(t *testing.T) {
 	h := NewHistory(t.TempDir())

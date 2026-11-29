@@ -24,11 +24,13 @@ import (
 
 const MaxBytes = 20 * 1024 * 1024
 const Route = "/__kern_asset__"
+const importDirectory = ".assets"
 
 var types = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".avif": "image/avif"}
 
 type Service struct {
 	Roots     func() ([]string, error)
+	Read      func(doc, image string)
 	mu        sync.RWMutex
 	opened    map[string]bool
 	writeGate chan struct{}
@@ -156,11 +158,11 @@ func (s *Service) Save(ctx context.Context, doc, name string, body io.Reader) (r
 		return "", err
 	}
 	defer root.Close()
-	if err = root.Mkdir("assets", 0755); err != nil && !os.IsExist(err) {
+	if err = root.Mkdir(importDirectory, 0755); err != nil && !os.IsExist(err) {
 		return "", errs.Wrap(err, "SAVE_FAILED", "无法创建图片目录。")
 	}
 	// Root refuses symlinks escaping the document directory, including a swapped assets link.
-	assets, err := root.OpenRoot("assets")
+	assets, err := root.OpenRoot(importDirectory)
 	if err != nil {
 		return "", errs.Wrap(err, "OUT_OF_WORKSPACE", "图片目录不在文档目录内。")
 	}
@@ -192,7 +194,7 @@ func (s *Service) Save(ctx context.Context, doc, name string, body io.Reader) (r
 			_ = assets.Remove(temporary)
 			return "", errs.Wrap(err, "SAVE_FAILED", "图片保存失败，请重试。")
 		}
-		return "./assets/" + filename, nil
+		return "./" + importDirectory + "/" + filename, nil
 	}
 	return "", errs.New("SAVE_FAILED", "图片名称冲突，请重试。", nil)
 }
@@ -269,8 +271,29 @@ func (s *Service) open(doc, rel string) (*os.File, error) {
 		}
 		return nil, errs.New("INVALID_PATH", "图片路径不是普通文件。", nil)
 	}
+	if s.Read != nil {
+		s.Read(canonical, target)
+	}
 	return file, nil
 }
+
+// Resolve returns a path only after the same authority, type and existence
+// checks as the image proxy. Missing or denied references never disclose paths.
+func (s *Service) Resolve(ctx context.Context, doc, rel string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	file, err := s.open(doc, rel)
+	if err != nil {
+		return "", errs.Wrap(err, "READ_FAILED", "无法访问图片。")
+	}
+	defer file.Close()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return file.Name(), nil
+}
+
 func (s *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != Route {

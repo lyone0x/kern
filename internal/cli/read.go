@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"io"
@@ -52,9 +53,9 @@ func roots(c appstate.Config) []string {
 	return out
 }
 func readCommand(c appstate.Config, args []string, mode string) (any, error) {
-	return readCommandObserved(c, args, mode, nil)
+	return readCommandObserved(context.Background(), c, args, mode, nil)
 }
-func readCommandObserved(c appstate.Config, args []string, mode string, session *agent.Session) (data any, err error) {
+func readCommandObserved(ctx context.Context, c appstate.Config, args []string, mode string, session *agent.Session) (data any, err error) {
 	if len(args) < 2 {
 		return nil, errs.New("UNSUPPORTED_COMMAND", "请指定 workspace info、doc outline 或 doc read。", nil)
 	}
@@ -103,7 +104,7 @@ func readCommandObserved(c appstate.Config, args []string, mode string, session 
 	if session != nil {
 		defer func() {
 			if err == nil {
-				session.Observe(cmd, path, id, version)
+				session.ObserveContext(ctx, cmd, path, id, version)
 			}
 		}()
 	}

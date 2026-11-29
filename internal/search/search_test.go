@@ -26,7 +26,7 @@ func TestQuickOpenMultipleRootsAndRefresh(t *testing.T) {
 	second := filepath.Join(b, "设计方案.markdown")
 	writeNote(t, first, "# Architecture")
 	writeNote(t, second, "# Design")
-	writeNote(t, filepath.Join(a, "node_modules", "hidden.md"), "ignored")
+	writeNote(t, filepath.Join(a, ".hidden", "hidden.md"), "ignored")
 	index := NewIndex(nil)
 	defer index.Close()
 	if err := index.SetRoots([]string{a, b}); err != nil {

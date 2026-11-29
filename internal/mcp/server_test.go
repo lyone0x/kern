@@ -19,6 +19,11 @@ func TestTypedMappingPreservesTextAndJSON(t *testing.T) {
 		{"doc_create", `{"path":"C:/Notes/A.md","content":"--overwrite\n你好","frontmatter":{"n":9007199254740993},"overwrite":false}`, []string{"doc", "create", "--path=C:/Notes/A.md", "--content=--overwrite\n你好", "--frontmatter={\"n\":9007199254740993}", "--overwrite=false"}},
 		{"doc_read", `{"path":"p","line_end":2,"line_start":1}`, []string{"doc", "read", "--path=p", "--line-start=1", "--line-end=2"}},
 		{"workspace_info", ``, []string{"workspace", "info"}},
+		{"doc_read", `{"path":"p","task_id":"task"}`, []string{"doc", "read", "--path=p", "--task-id=task"}},
+		{"task_create", `{"name":"整理章节"}`, []string{"task", "create", "--name=整理章节"}},
+		{"task_rename", `{"task_id":"task","name":"引用"}`, []string{"task", "rename", "--task-id=task", "--name=引用"}},
+		{"task_end", `{"task_id":"task"}`, []string{"task", "end", "--task-id=task"}},
+		{"task_list", `{}`, []string{"task", "list"}},
 		{"doc_update_frontmatter", `{"path":"a","expected_version":"v","unset":["x",null]}`, nil},
 		{"doc_patch_section", `{"path":"p","section_id":"a","content":"","op":"other","expected_version":"v"}`, nil},
 		{"doc_read", `{"path":"p","roots":["x"]}`, nil}, {"search", `{"query":"x","limit":true}`, nil}, {"doc_create", `{"path":"p"}`, nil},
@@ -55,7 +60,7 @@ func TestSDKClientCancelOnlyItsCall(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer cs.Close()
-	for _, guidance := range []string{"workspace_info", "allowedRoots", "expected_version", "staged", "cancellation cannot undo"} {
+	for _, guidance := range []string{"workspace_info", "allowedRoots", "expected_version", "staged", "cancellation cannot undo", "task_create", "task_id", "task_end"} {
 		if !strings.Contains(cs.InitializeResult().Instructions, guidance) {
 			t.Fatalf("MCP-only clients did not receive guidance about %q", guidance)
 		}

@@ -39,6 +39,8 @@ export interface AppConfig {
   width: WidthMode
   fontSize: number
   autoSave: boolean
+  checkUpdates?: boolean
+  showHidden: boolean
   autoSaveDelay: number
   roots: string[]
   agentAllowedRoots: string[]
@@ -47,7 +49,7 @@ export interface AppConfig {
 }
 export interface ExternalChange { path: string; newVersion: string; deleted: boolean }
 export interface TreeChange { rootPath: string; changedDirs: string[] }
-export interface TreeEntry { path: string; name: string; isDir: boolean }
+export interface TreeEntry { path: string; name: string; isDir: boolean; hidden?: boolean }
 export interface SavedSession {
   tabs: string[]
   activePath: string
@@ -69,11 +71,13 @@ export type SaveResult = Partial<DocumentPayload> & { modTime: number }
 /** Native capabilities are absent in the browser preview, never simulated as disk success. */
 export interface Platform {
   readonly agent?: import('./agentContract').AgentPort
+  readonly updates?: import('./updateContract').UpdatePort
   readonly kind: 'browser-preview' | 'wails'
   saveDocument(document: DocumentPayload, saveAs?: boolean): Promise<SaveResult | null>
   searchContent(documents: DocumentPayload[], query: string, signal?: AbortSignal, onFirstPage?: (matches: SearchMatch[]) => void): Promise<SearchResults>
   quickOpen?(query: string, signal?: AbortSignal): Promise<QuickFile[]>
   saveImageAsset?(path: string, image: File, signal?: AbortSignal): Promise<string>
+  resolveImagePath?(path: string, reference: string, signal?: AbortSignal): Promise<string>
   onSearchIndexChanged?(listener: () => void): Promise<() => void>
   loadState?(): Promise<StartupState>
   openDocument?(path: string): Promise<DocumentPayload>
@@ -83,6 +87,7 @@ export interface Platform {
   removeRoot?(path: string): Promise<string[]>
   pinFileDir?(path: string): Promise<string[]>
   listDir?(path: string): Promise<TreeEntry[]>
+  setShowHidden?(show: boolean): Promise<void>
   createEntry?(parent: string, name: string, isDir: boolean): Promise<TreeEntry>
   renameEntry?(path: string, name: string): Promise<TreeEntry>
   trashEntry?(path: string): Promise<void>
@@ -94,12 +99,14 @@ export interface Platform {
   minimize?(): Promise<void>
   toggleMaximize?(): Promise<void>
   close?(): Promise<void>
+  ready?(): Promise<void>
   onCloseRequested?(listener: () => void): Promise<() => void>
   onOpenFiles?(listener: () => void): Promise<() => void>
   nextOpenFiles?(ack: number): Promise<{ id: number; paths: string[]; line?: number }>
   trackOpenPaths?(paths: string[]): Promise<void>
   onExternalChange?(listener: (change: ExternalChange) => void): Promise<() => void>
   onTreeChange?(listener: (change: TreeChange) => void): Promise<() => void>
+  onAssetsChanged?(listener: (documents: string[]) => void): Promise<() => void>
   onWatchError?(listener: (message: string) => void): Promise<() => void>
 }
 

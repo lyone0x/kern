@@ -5,6 +5,8 @@ import type { EditorHandle, EditorViewport, Heading } from './contract'
 import { importImages, registerImageEditor } from './imageImport'
 
 import { SessionEditor } from './SessionEditor'
+import { EditorContextMenu } from './EditorContextMenu'
+import type { EditorContext } from './context'
 
 const views = new Map<string, EditorViewport>()
 const focusedViews = new Set<string>()
@@ -25,6 +27,12 @@ function EditorSession({ document: doc, onHeadings, onReady }: {
   const unregisterImages = useRef<(() => void) | null>(null)
   const pendingJump = useRef<number | undefined>(undefined)
   const [dragging, setDragging] = useState(false)
+  const [context, setContext] = useState<EditorContext | null>(null)
+  const openContext = (target: EventTarget, point?: { x: number; y: number }) => {
+    if (useAppStore.getState().composing || !(target instanceof HTMLElement) || !target.closest('.ProseMirror,.cm-content')) return
+    const next = handle.current?.context(target, point)
+    if (next) setContext(next)
+  }
   const viewKey = `${doc.id}:${doc.mode}`
   const editDocument = useAppStore(s => s.editDocument)
   const pendingLine = useAppStore(s => s.pendingLine)
@@ -74,6 +82,16 @@ function EditorSession({ document: doc, onHeadings, onReady }: {
   }, [onHeadings, viewKey])
   useEffect(() => () => { useAppStore.setState({ composing: false }) }, [])
   return <div ref={host} className={`editor-host${dragging ? ' image-drop-target' : ''}`}
+    onContextMenu={event => {
+      if (!(event.target instanceof HTMLElement) || event.target.closest('input,textarea,select,button') || !event.target.closest('.ProseMirror,.cm-content')) return
+      event.preventDefault(); event.stopPropagation()
+      openContext(event.target, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined)
+    }}
+    onKeyDownCapture={event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+      if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.target instanceof Element && event.target.closest('input,textarea,select,button'))) return
+      event.preventDefault(); event.stopPropagation(); openContext(event.target)
+    }}
     onPasteCapture={event => {
       const files = Array.from(event.clipboardData.files)
       if (!files.length) return
@@ -93,7 +111,7 @@ function EditorSession({ document: doc, onHeadings, onReady }: {
       handle.current?.setDropPoint?.(event.clientX, event.clientY)
       void importImages(doc.id, files)
     }}
-    onCompositionStartCapture={() => useAppStore.setState({ composing: true })}
+    onCompositionStartCapture={() => { setContext(null); useAppStore.setState({ composing: true }) }}
     onCompositionEndCapture={() => useAppStore.setState({ composing: false })} onScrollCapture={() => {
     const scroller = host.current?.querySelector<HTMLElement>('.rich-scroller, .source-editor .cm-scroller')
     if (handle.current && scroller?.isConnected && scroller.clientHeight > 0) {
@@ -101,5 +119,6 @@ function EditorSession({ document: doc, onHeadings, onReady }: {
     }
   }}>
     <SessionEditor mode={doc.mode} largeFile={doc.forceCM6} content={doc.content} documentPath={doc.path} onChange={content => editDocument(doc.id, content)} onHeadings={onHeadings} onReady={ready} onDispose={dispose} />
+    {context && <EditorContextMenu key={`${context.point.x}:${context.point.y}`} context={context} documentId={doc.id} onClose={() => setContext(null)} />}
   </div>
 }

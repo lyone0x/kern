@@ -7,6 +7,8 @@ interface PopoverProps {
   onClose(): void
   label: string
   anchor: string
+  anchorElement?: HTMLElement
+  side?: 'top' | 'bottom'
   point?: { x: number; y: number }
   fallbackAnchor?: string
   align?: 'start' | 'end'
@@ -20,12 +22,12 @@ export function Popover({ open, ...props }: PopoverProps) {
   return open ? <OpenPopover key={`${props.anchor}:${props.point?.x ?? ''}:${props.point?.y ?? ''}`} {...props} /> : null
 }
 
-function OpenPopover({ onClose, label, anchor, point, fallbackAnchor = '[data-popover-anchor="workspace"]', align = 'start', role = 'dialog', className = '', children }: Omit<PopoverProps, 'open'>) {
+function OpenPopover({ onClose, label, anchor, anchorElement, side = 'bottom', point, fallbackAnchor = '[data-popover-anchor="workspace"]', align = 'start', role = 'dialog', className = '', children }: Omit<PopoverProps, 'open'>) {
   const [origin] = useState(() => {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const visible = (element: HTMLElement | null) => element?.isConnected && element.getClientRects().length ? element : null
     const candidates = [...document.querySelectorAll<HTMLElement>(anchor)]
-    const trigger = visible(focused?.matches(anchor) ? focused : null)
+    const trigger = visible(anchorElement ?? null) ?? visible(focused?.matches(anchor) ? focused : null)
       ?? candidates.map(visible).find(Boolean)
       ?? visible(document.querySelector<HTMLElement>(fallbackAnchor))
     return { focused, trigger }
@@ -36,7 +38,7 @@ function OpenPopover({ onClose, label, anchor, point, fallbackAnchor = '[data-po
     <RadixPopover.Anchor virtualRef={anchorRef} />
     <RadixPopover.Portal>
       <RadixPopover.Content data-popover-surface className={`popover ${className}`} role={role} aria-label={label} aria-describedby={undefined}
-        side="bottom" align={align} sideOffset={4} collisionPadding={6}
+        side={side} align={align} sideOffset={4} collisionPadding={6}
         onInteractOutside={event => {
           interactedOutside.current = true
           // Radix defers pointer dismissal until click. An overlay trigger owns that
@@ -62,7 +64,7 @@ function OpenPopover({ onClose, label, anchor, point, fallbackAnchor = '[data-po
         }}
         onKeyDown={event => {
           if (role !== 'menu' || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-          const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')]
+          const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)')]
           if (!items.length) return
           event.preventDefault()
           const index = items.indexOf(document.activeElement as HTMLButtonElement)

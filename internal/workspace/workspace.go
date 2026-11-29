@@ -16,9 +16,10 @@ import (
 )
 
 type Entry struct {
-	Path  string `json:"path"`
-	Name  string `json:"name"`
-	IsDir bool   `json:"isDir"`
+	Path   string `json:"path"`
+	Name   string `json:"name"`
+	IsDir  bool   `json:"isDir"`
+	Hidden bool   `json:"hidden"`
 }
 type Service struct {
 	state *appstate.Store
@@ -29,6 +30,10 @@ func New(state *appstate.Store) *Service { return &Service{state: state} }
 func (s *Service) GetWorkspaces() ([]string, error) {
 	c, err := s.state.LoadConfig()
 	return c.Roots, err
+}
+func (s *Service) SetShowHidden(ctx context.Context, show bool) error {
+	_, err := s.state.ChangeConfig(ctx, func(c *appstate.Config) error { c.ShowHidden = show; return nil })
+	return err
 }
 func (s *Service) AddRoot(ctx context.Context, path string) ([]string, error) {
 	root, err := platform.Canonical(path)
@@ -101,15 +106,12 @@ func MarkdownFile(name string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
 	return ext == ".md" || ext == ".markdown"
 }
-func IgnoredDir(name string) bool {
-	switch strings.ToLower(name) {
-	case ".git", "node_modules", ".venv", "dist", "build", "target", "__pycache__", "$recycle.bin", "system volume information":
-		return true
-	}
-	return false
-}
 func (s *Service) ListDir(ctx context.Context, path string) ([]Entry, error) {
 	dir, err := s.checked(path, false)
+	if err != nil {
+		return nil, err
+	}
+	config, err := s.state.LoadConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -122,17 +124,23 @@ func (s *Service) ListDir(ctx context.Context, path string) ([]Entry, error) {
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
+		if !entry.IsDir() && !entry.Type().IsRegular() {
 			continue
 		}
-		if entry.IsDir() {
-			if IgnoredDir(entry.Name()) {
+		hidden, hiddenErr := HiddenEntry(entry)
+		if hiddenErr != nil {
+			if os.IsNotExist(hiddenErr) {
 				continue
 			}
-		} else if !MarkdownFile(entry.Name()) {
+			return nil, hiddenErr
+		}
+		if hidden && !config.ShowHidden {
 			continue
 		}
-		result = append(result, Entry{filepath.Join(dir, entry.Name()), entry.Name(), entry.IsDir()})
+		if !entry.IsDir() && !MarkdownFile(entry.Name()) {
+			continue
+		}
+		result = append(result, Entry{Path: filepath.Join(dir, entry.Name()), Name: entry.Name(), IsDir: entry.IsDir(), Hidden: hidden})
 	}
 	sort.SliceStable(result, func(i, j int) bool {
 		a, b := result[i], result[j]
@@ -175,7 +183,7 @@ func (s *Service) CreateEntry(ctx context.Context, parent, name string, isDir bo
 	if err != nil {
 		return Entry{}, errs.Wrap(err, "SAVE_FAILED", "无法新建，请检查名称与权限。")
 	}
-	return Entry{target, name, isDir}, nil
+	return Entry{Path: target, Name: name, IsDir: isDir, Hidden: strings.HasPrefix(name, ".")}, nil
 }
 func (s *Service) RenameEntry(ctx context.Context, path, name string) (Entry, error) {
 	if err := platform.ValidateName(name); err != nil {
@@ -196,7 +204,7 @@ func (s *Service) RenameEntry(ctx context.Context, path, name string) (Entry, er
 	}
 	target := filepath.Join(filepath.Dir(source), name)
 	if source == target {
-		return Entry{source, name, info.IsDir()}, nil
+		return Entry{Path: source, Name: name, IsDir: info.IsDir(), Hidden: strings.HasPrefix(name, ".") || platform.Hidden(info)}, nil
 	}
 	if _, err = os.Lstat(target); err == nil {
 		return Entry{}, errs.New("ALREADY_EXISTS", "同名文件或目录已存在。", nil)
@@ -210,7 +218,7 @@ func (s *Service) RenameEntry(ctx context.Context, path, name string) (Entry, er
 	if err = platform.RenameEntry(source, target); err != nil {
 		return Entry{}, errs.Wrap(err, "SAVE_FAILED", "重命名失败，原内容仍保留。")
 	}
-	return Entry{target, name, info.IsDir()}, nil
+	return Entry{Path: target, Name: name, IsDir: info.IsDir(), Hidden: strings.HasPrefix(name, ".") || platform.Hidden(info)}, nil
 }
 func (s *Service) TrashEntry(ctx context.Context, path string) error {
 	s.mu.Lock()

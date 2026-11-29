@@ -12,9 +12,11 @@ const services = () => Promise.all([
 const payload = (doc: Document): DocumentPayload => ({ ...doc, newline: doc.newline === 'CRLF' ? 'CRLF' : 'LF', forceCM6: doc.largeFile })
 
 import { desktopAgent } from './wailsAgent'
+import { desktopUpdate } from './wailsUpdate'
 
 export class WailsPlatform implements Platform {
   readonly agent = desktopAgent
+  readonly updates = desktopUpdate
   readonly kind = 'wails' as const
   private persistence: Promise<void> = Promise.resolve()
 
@@ -32,6 +34,15 @@ export class WailsPlatform implements Platform {
     if (!response.ok || !result.relativePath) throw result
     return result.relativePath
   }
+  async resolveImagePath(path: string, reference: string, signal?: AbortSignal) {
+    const documents = (await services())[0]
+    signal?.throwIfAborted()
+    const call = documents.ResolveImagePath(path, reference)
+    const cancel = () => { void call.cancel().catch(() => {}) }
+    signal?.addEventListener('abort', cancel, { once: true })
+    try { const result = await call; signal?.throwIfAborted(); return result }
+    finally { signal?.removeEventListener('abort', cancel) }
+  }
   async pickFile() { return (await services())[2].PickFile() }
   async pickFolder() { return (await services())[2].PickFolder() }
   async getWorkspaces() { return (await workspace()).GetWorkspaces() }
@@ -39,6 +50,7 @@ export class WailsPlatform implements Platform {
   async removeRoot(path: string) { return (await workspace()).RemoveRoot(path) }
   async pinFileDir(path: string) { return (await workspace()).PinFileDir(path) }
   async listDir(path: string) { return (await workspace()).ListDir(path) }
+  setShowHidden(show: boolean) { return this.persist(async () => { await (await workspace()).SetShowHidden(show) }) }
   async createEntry(parent: string, name: string, isDir: boolean) { return (await workspace()).CreateEntry(parent, name, isDir) }
   async renameEntry(path: string, name: string) { return (await workspace()).RenameEntry(path, name) }
   async trashEntry(path: string) { return (await workspace()).TrashEntry(path) }
@@ -57,7 +69,7 @@ export class WailsPlatform implements Platform {
     return result
   }
   updateConfig(config: AppConfig) {
-    return this.persist(async () => { await (await services())[1].UpdateConfig(config) })
+    return this.persist(async () => { await (await services())[1].UpdateConfig({ ...config, checkUpdates: config.checkUpdates ?? true }) })
   }
   saveSession(session: SavedSession) {
     return this.persist(async () => {
@@ -67,6 +79,7 @@ export class WailsPlatform implements Platform {
   }
   async minimize() { await (await services())[2].Minimize() }
   async toggleMaximize() { await (await services())[2].ToggleMaximize() }
+  async ready() { await (await services())[2].Ready() }
   async close() { await this.persistence; await (await services())[2].Close() }
   async onCloseRequested(listener: () => void) {
     const { Events } = await import('@wailsio/runtime')
@@ -85,6 +98,10 @@ export class WailsPlatform implements Platform {
   async onTreeChange(listener: (change: TreeChange) => void) {
     const { Events } = await import('@wailsio/runtime')
     return Events.On('workspace:tree_changed', event => listener(event.data as TreeChange))
+  }
+  async onAssetsChanged(listener: (documents: string[]) => void) {
+    const { Events } = await import('@wailsio/runtime')
+    return Events.On('assets:changed', event => listener(event.data as string[]))
   }
   async onWatchError(listener: (message: string) => void) {
     const { Events } = await import('@wailsio/runtime')

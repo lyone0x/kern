@@ -1,5 +1,5 @@
 # Run from the repository root, after a desktop build has populated frontend/dist.
-param([switch]$Desktop)
+param([switch]$Desktop, [switch]$UpdatePackages, [switch]$UpdateInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
@@ -12,6 +12,7 @@ try {
   $env:CGO_ENABLED = '0'
   Run go @('test','-count=1','./...')
   Run go @('vet','./...')
+  Run go @('test','-tags','production','./cmd/kern','./internal/update')
   Run go @('mod','tidy','-diff')
   Run npm.cmd @('--prefix','frontend','run','typecheck')
   Run npm.cmd @('--prefix','frontend','test')
@@ -20,8 +21,11 @@ try {
   Run node @('scripts/test-agent-install.mjs')
   if ($Desktop) {
     # Single-user IPC: desktop tests must be sequential, each owns its data/profile.
-    foreach ($name in @('test-search-ui','test-editor-regressions','test-agent','test-agent-space','test-mcp','test-cli','test-ipc')) {
+    foreach ($name in @('test-search-ui','test-editor-regressions','test-document-properties','test-hidden-items','test-images','test-editor-context','test-editor-insert','test-agent','test-agent-space','test-agent-tasks','test-task-write-control','test-task-history','test-space-overview','test-space-preservation','test-compact-tabs','test-integration','test-mcp','test-cli','test-ipc')) {
       Run node @("scripts/$name.mjs")
     }
   }
+  # Needs versioned development binaries plus the actual release packages.
+  if ($UpdatePackages) { Run node @('scripts/test-update-discovery.mjs') }
+  if ($UpdateInstall) { Run powershell.exe @('-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/test-update-install.ps1') }
 } finally { $env:CGO_ENABLED = $oldCGO; Pop-Location }

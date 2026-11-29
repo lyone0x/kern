@@ -2,12 +2,42 @@
 
 ## [Unreleased]
 
+## [0.3.0]
+
+### Added
+
+- Foldable YAML/TOML document properties in editable preview, preserving untouched source formatting, comments, BOM and line endings; local syntax errors remain editable.
+- Context menus for editing, formatting and inserting images, links, tables, code, math, separators, paragraphs and document properties, with shared undo and clipboard protection.
+- A single space overview for editing and named Agent tasks, with actual call activity, task-specific document histories and compatible CLI/MCP task commands.
+- Per-task and global write pauses, task archiving and bounded recovery of task history and pending proposals; accepted but unsaved proposals remain recoverable and version checked.
+- Stable-release checks and verified downloads from the public repository, with optional background checks, download cancellation and manual ZIP updates for portable copies.
+- User-confirmed installed updates that protect drafts and Agent state, preserve installation choices, reopen the new version and recover the previous version after an incomplete installation.
+
+### Updated
+
+- Use “editing space” consistently, simplify the sidebar and outline empty state, and center the open-file action.
+- Compress crowded document tabs to icons, show the close button only on the selected compact tab, and keep filenames, unsaved markers and keyboard/wheel access available.
+- Use one hidden-item preference for the tree, quick open, full-text search and CLI/MCP discovery. Ordinary folders remain visible; explicitly opened documents and loaded images keep working.
+- Store newly imported images in `.assets/` without moving existing assets; selecting an image exposes its authorized path for viewing and copying.
+- Document task grouping, proposal recovery, write pauses and application updates in the bilingual public guides and Agent instructions.
+
 ### Fixed
 
+- Preserve directional selections, embedded-editor history and editing focus when navigating spaces; keep close-confirmation keyboard handling and narrow-window task controls usable.
+- Prevent delayed clipboard results and image uploads from overwriting later input or moving content into a different document.
+- Synchronize concurrent Agent history access and preserve failed or interrupted outcomes instead of reporting successful calls.
+- Recheck drafts and external conflicts before exiting for an update, keep MCP stdout valid while an installation is reserved, and support installation paths containing spaces.
+- Preserve optional component choices on EXE upgrades while keeping defaults for first-time migration from older MSI packages.
 - Make installer verification independent of Windows confirmation-button language, including cancellation and failure cleanup.
 - Read shortcut targets and icons through the Unicode Windows interface so Chinese installation paths pass verification on English Windows; retain exact path diagnostics and reject incorrect shortcuts.
 - Apply corrected native installer verification and publishing tools during manual release recovery while keeping application source, installer definitions and release notes pinned to the original tag.
 - Find draft Releases through the authenticated list and verify them by ID so completed uploads can be published; resume matching draft attachments without uploading them again.
+
+### Improved
+
+- Make the source editor editable before loading its Markdown grammar; defer body-insertion commands until the selected context has been parsed.
+- Discover directories through bounded, cancellable background scans with Windows hidden-attribute notifications and explicit limits; keep exact watches for open documents and loaded images.
+- Add real desktop cross-feature checks, update download and installation recovery checks, production test-hook isolation, and package verification to the release workflow, including single-byte package tampering, a new version that exits before readiness, and restarted-process integrity checks.
 
 ## [0.2.0]
 

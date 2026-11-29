@@ -10,6 +10,7 @@ import (
 	"github.com/lyone0x/kern/internal/platform"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -48,7 +49,11 @@ func TestOfflineMutations(t *testing.T) {
 	}
 	hist := agent.NewHistory(dir)
 	entries, err := hist.List()
-	if err != nil || len(entries) != 2 {
+	if err != nil || len(entries) != 4 || entries[1].ErrorCode != "ALREADY_EXISTS" || entries[3].ErrorCode != "CONFLICT" {
+		t.Fatalf("missing durable outcomes: %+v %v", entries, err)
+	}
+	entries = slices.DeleteFunc(entries, func(r agent.Record) bool { return r.Status != "applied" })
+	if len(entries) != 2 {
 		t.Fatalf("%+v %v", entries, err)
 	}
 	_, snap, err := hist.Snapshot(entries[1].ID)

@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DocumentPayload, ExternalChange } from '../platform/contract'
 
 const native = vi.hoisted(() => ({
+  updates: { prepare: vi.fn(), abortInstall: vi.fn(), install: vi.fn() },
   kind: 'wails', loadState: vi.fn(), openDocument: vi.fn(), pickSaveFile: vi.fn(), saveDocument: vi.fn(),
   saveSession: vi.fn(), close: vi.fn(), renameEntry: vi.fn(), trashEntry: vi.fn(), saveImageAsset: vi.fn(),
   trackOpenPaths: vi.fn(), onExternalChange: vi.fn(), onTreeChange: vi.fn(), onWatchError: vi.fn(),
-  onOpenFiles: vi.fn(), nextOpenFiles: vi.fn(),
+  onOpenFiles: vi.fn(), nextOpenFiles: vi.fn(), setShowHidden: vi.fn(),
 }))
 vi.mock('../platform', () => ({ platform: native }))
 import { isDirty, sessionSnapshot, useAppStore } from './store'
@@ -23,15 +24,75 @@ beforeEach(async () => {
     session: { tabs: [], activePath: '', collapsedRoots: [], leftOpen: true, rightOpen: true }, initialPaths: [] })
   native.saveSession.mockResolvedValue(undefined)
   native.close.mockResolvedValue(undefined)
+  native.updates.prepare.mockResolvedValue(undefined); native.updates.abortInstall.mockResolvedValue(undefined); native.updates.install.mockResolvedValue(undefined)
   native.pickSaveFile.mockResolvedValue(path)
   native.openDocument.mockResolvedValue(disk)
   native.saveDocument.mockImplementation(async (doc: DocumentPayload) => ({ ...disk, content: doc.content, version: 'sha256:saved' }))
-  useAppStore.setState({ startup: 'loading', fileOperation: null, composing: false, watchError: null, expandedDirs: [], documents: {}, tabs: [], activeId: null, closeRequest: null, closingWindow: false, closeQueue: [], toast: null })
+  useAppStore.setState({ startup: 'loading', fileOperation: null, composing: false, watchError: null, expandedDirs: [], documents: {}, tabs: [], activeId: null, closeRequest: null, closingWindow: false, updating: false, preparingUpdate: false, closeQueue: [], toast: null })
   await state().initialize()
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('native document sessions', () => {
+  it('cancels update without closing or dropping drafts and refuses installation after session save failure', async () => {
+    await state().openPath(path); const id=state().activeId!; state().editDocument(id,'unsaved update draft')
+    await state().requestUpdate()
+    expect(state().closeRequest).toBe(id); expect(native.updates.install).not.toHaveBeenCalled()
+    state().cancelClose(); expect(native.updates.abortInstall).toHaveBeenCalled()
+    expect(state().documents[id].content).toBe('unsaved update draft');expect(state().closingWindow).toBe(false)
+    await state().requestUpdate();native.saveSession.mockRejectedValue(new Error('read-only settings'))
+    state().closeDocument(id,true)
+    await vi.waitFor(()=>expect(state().closingWindow).toBe(false))
+    expect(native.updates.install).not.toHaveBeenCalled();expect(native.close).not.toHaveBeenCalled()
+    expect(state().documents[id].content).toBe('unsaved update draft')
+  })
+  it('saves before update and blocks conflicting or asynchronous file work', async () => {
+    await state().openPath(path);const id=state().activeId!;state().editDocument(id,'saved before update')
+    useAppStore.setState({fileOperation:path});await state().requestUpdate();expect(native.updates.prepare).not.toHaveBeenCalled()
+    useAppStore.setState({fileOperation:null});await state().requestUpdate()
+    native.saveDocument.mockRejectedValueOnce(new Error('read-only document'));expect(await state().saveDocument(id)).toBe(false)
+    expect(native.updates.install).not.toHaveBeenCalled();expect(state().closeRequest).toBe(id)
+    expect(await state().saveDocument(id)).toBe(true);state().closeDocument(id)
+    await vi.waitFor(()=>expect(native.updates.install).toHaveBeenCalledTimes(1))
+    expect(native.saveSession).toHaveBeenCalled();expect(native.close).not.toHaveBeenCalled()
+  })
+  it('aborts update when new input or a file conflict arrives while the session is saving', async () => {
+    await state().openPath(path)
+    const id = state().activeId!
+    for (const change of ['input', 'conflict'] as const) {
+      let finish!: () => void
+      native.saveSession.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+      await state().requestUpdate()
+      if (state().closeRequest) state().closeDocument(id, true)
+      await vi.waitFor(() => expect(finish).toBeDefined())
+      if (change === 'input') state().editDocument(id, 'late input must survive')
+      else useAppStore.setState(s => ({ documents: { ...s.documents, [id]: { ...s.documents[id], externalContent: 'outside change' } } }))
+      finish()
+      await vi.waitFor(() => expect(state().closingWindow).toBe(false))
+      expect(native.updates.install).not.toHaveBeenCalled()
+      expect(state().documents[id].content).toBe('late input must survive')
+      expect(native.updates.abortInstall).toHaveBeenCalled()
+    }
+  })
+  it('publishes visibility only after persistence and preserves drafts on failure', async () => {
+    await state().openPath(path)
+    state().editDocument(state().activeId!, 'private draft')
+    let finish!: () => void
+    native.setShowHidden.mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
+    const changing = state().setShowHidden(true)
+    expect(state().visibilityChanging).toBe(true)
+    expect(state().config?.showHidden).toBeFalsy()
+    await state().setShowHidden(false)
+    finish(); await changing
+    expect(state().config?.showHidden).toBe(true)
+    expect(state().visibilityChanging).toBe(false)
+    native.setShowHidden.mockRejectedValue({ message: 'Settings are read-only' })
+    await state().setShowHidden(false)
+    expect(state().config?.showHidden).toBe(true)
+    expect(state().visibilityChanging).toBe(false)
+    expect(state().documents[state().activeId!].content).toBe('private draft')
+    expect(state().toast).toBe('Settings are read-only')
+  })
   it('switches a growing saved document to source without dropping newer input', async () => {
     await state().openPath(path)
     const id = state().activeId!
@@ -112,37 +173,23 @@ describe('native document sessions', () => {
     state().togglePane('right')
     expect(sessionSnapshot(state())).toMatchObject({ leftOpen: false, rightOpen: true })
   })
-  it('keeps documents with metadata in source on every way into preview', async () => {
-    const meta = '---\ntitle: 标题\ntags: [one, two]\n---\n\n# 正文\n', plain = '# 正文\n'
-    const preview = (extra: object) => useAppStore.setState(s => ({ documents: { ...s.documents, [id]: { ...s.documents[id],
-      content: plain, savedContent: plain, mode: 'wysiwyg', sourceLock: undefined, ...extra } } }))
+  it('allows metadata documents in preview on open, mode changes, external reload and conflict resolution', async () => {
+    const meta = '---\ntitle: 标题\ntags: [one, two]\n---\n\n# 正文\n'
     native.openDocument.mockResolvedValue({ ...disk, content: meta })
     await state().openPath(path)
     const id = state().activeId!
-    expect(state().documents[id]).toMatchObject({ mode: 'source', content: meta })
+    expect(state().documents[id]).toMatchObject({ mode: 'wysiwyg', content: meta })
+    state().toggleMode(); expect(state().documents[id].mode).toBe('source')
+    state().toggleMode(); expect(state().documents[id].mode).toBe('wysiwyg')
+    native.openDocument.mockResolvedValue({ ...disk, content: meta + 'Reloaded\n', version: 'sha256:meta' })
+    await state().refreshDocument(id)
+    expect(state().documents[id]).toMatchObject({ mode: 'wysiwyg', content: meta + 'Reloaded\n' })
+    useAppStore.setState(s => ({ documents: { ...s.documents, [id]: { ...s.documents[id], content: 'Draft', externalContent: meta, externalVersion: 'sha256:meta2' } } }))
+    state().resolveConflict(id, true)
+    expect(state().documents[id]).toMatchObject({ mode: 'wysiwyg', content: meta })
+    useAppStore.setState(s => ({ documents: { ...s.documents, [id]: { ...s.documents[id], forceCM6: true, mode: 'source' } } }))
     state().toggleMode()
     expect(state().documents[id].mode).toBe('source')
-    expect(state().toast).toContain('元数据')
-    // Removing the metadata in source makes preview available again.
-    state().editDocument(id, plain); state().toggleMode()
-    expect(state().documents[id].mode).toBe('wysiwyg')
-    expect(state().documents[id].sourceLock).toBeUndefined()
-    // Metadata typed in source must not reach the preview editor.
-    state().toggleMode(); state().editDocument(id, meta); state().toggleMode()
-    expect(state().documents[id]).toMatchObject({ mode: 'source', content: meta })
-    // Nor metadata arriving from outside while the document is shown in preview.
-    preview({})
-    native.openDocument.mockResolvedValue({ ...disk, content: meta, version: 'sha256:meta' })
-    await state().refreshDocument(id)
-    expect(state().documents[id]).toMatchObject({ mode: 'source', content: meta })
-    preview({ content: 'Draft', externalContent: meta, externalVersion: 'sha256:meta2' })
-    state().resolveConflict(id, true)
-    expect(state().documents[id]).toMatchObject({ mode: 'source', content: meta })
-    // Discarding a preview draft returns to saved text that has metadata.
-    preview({ content: 'Draft', savedContent: meta })
-    state().closeDocument(id, true)
-    expect(state().documents[id]).toMatchObject({ mode: 'source', content: meta })
-    expect(state().documents[id].sourceLock).toContain('元数据')
   })
   it('finishes an image in the original draft after switching tabs, preserving later typing', async () => {
     await state().openPath(path)
@@ -162,10 +209,10 @@ describe('native document sessions', () => {
     const other = state().activeId!
     state().editDocument(other, 'Other draft')
     state().editDocument(id, state().documents[id].content + '\nTyped later')
-    finish('./assets/image.png'); await upload
+    finish('./.assets/image.png'); await upload
     expect(state().activeId).toBe(other)
     expect(state().documents[other].content).toBe('Other draft')
-    expect(state().documents[id].content).toContain('![图片](./assets/image.png)')
+    expect(state().documents[id].content).toContain('![图片](./.assets/image.png)')
     expect(state().documents[id].content).toContain('Typed later')
     expect(state().documents[id].content).not.toContain('kern-import-')
     expect(state().documents[id].assetPending).toBe(false)

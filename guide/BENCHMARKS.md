@@ -1,10 +1,29 @@
-# Kern 0.1.0 measurements
+# Kern performance measurements
 
 [English](BENCHMARKS.md) | [简体中文](BENCHMARKS.zh-CN.md)
 
 These are local observations from the release checks, not performance guarantees. The archived chart compares Kern with **product targets**, not with another editor. No comparable Electron-editor measurements have been collected.
 
-## Environment and samples
+## 0.3.0 candidate measurements
+
+The final local candidate was checked on Windows 11 build 26100, Core Ultra 7 255H, WebView2 158.0.4370.45 and native 200% scaling, using Node 24.22.3 to drive the tests. [All recorded samples](benchmarks-0.3.0.json) include the initial runs and the investigation; failed samples have not been discarded.
+
+| Measurement | Final samples | Budget result |
+| --- | --- | --- |
+| New process to restored body | 1,641.9 ms, one run | ≤350 ms — not met |
+| Second instance to body | 435.0 ms, one run | ≤80 ms — not met |
+| GUI + WebView2 private working set | 194.7 MB, all 7 processes | ≤120 MB — not met |
+| Standalone CLI read / outline / patch | 298.9–352.8 / 307.7–355.4 / 307.3–369.7 ms; 5 each | ≤30 ms — not met |
+| Quick open, top 50 of 10,000 files | 19.7 / 16.2 / 14.3 / 16.5 / 11.7 ms | ≤15 ms — not met |
+| Full-text first result, 256 files | 102.4 / 94.9 / 89.4 ms | ≤150 ms — met in this run |
+| Large file editable, 3 distinct files | 51.8 / 30.1 / 29.3 ms | <50 ms — not met |
+| Two-second scroll callback probe | 146.6 callbacks/s, p95 6.2 ms, 74 rendered lines | Callback budget met; not GPU frame evidence |
+
+Closing the release window left zero child processes. Functional, installation and recovery checks passed, but the performance checker still exits 1. These budgets remain open work.
+
+Before deferring the source grammar load, first large-file opening took 73.1 and 75.3 ms in two runs. The first check after the change recorded 47.9 ms; the final run recorded 51.8 ms. The improvement is not a claim that every run now meets the budget. The older 0.1.0 fixture's frontmatter forced its initial document into source mode, so its source editor was already loaded before the large-file timing. In 0.3.0 that document opens in editable preview. Keep this difference in mind when comparing first-use latency.
+
+## Archived 0.1.0 environment and samples
 
 Windows 11 x64 build 26100, Intel Core Ultra 7 255H, approximately 32 GB RAM, WebView2 158, native 200% display scaling (192 DPI). All documents were generated test fixtures; no personal notes were used. The [machine-readable samples](benchmarks.json) retain the measurements used by the chart.
 

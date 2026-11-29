@@ -48,7 +48,7 @@ func TestSaveAndServe(t *testing.T) {
 	if err != nil || a == b {
 		t.Fatalf("collision %s %s %v", a, b, err)
 	}
-	if !strings.HasPrefix(a, "./assets/") || strings.Contains(a, "\\") {
+	if !strings.HasPrefix(a, "./.assets/") || strings.Contains(a, "\\") {
 		t.Fatal(a)
 	}
 	w := response(s, doc, a)
@@ -58,7 +58,7 @@ func TestSaveAndServe(t *testing.T) {
 	if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("Content-Type") != "image/png" {
 		t.Fatal(w.Header())
 	}
-	if entries, _ := os.ReadDir(filepath.Join(filepath.Dir(doc), "assets")); len(entries) != 2 {
+	if entries, _ := os.ReadDir(filepath.Join(filepath.Dir(doc), ".assets")); len(entries) != 2 {
 		t.Fatal(entries)
 	}
 }
@@ -96,10 +96,10 @@ func TestSymlinkEscape(t *testing.T) {
 	outside := filepath.Join(base, "outside")
 	_ = os.Mkdir(outside, 0755)
 	_ = os.WriteFile(filepath.Join(outside, "image.png"), pixel, 0644)
-	if err := os.Symlink(outside, filepath.Join(filepath.Dir(doc), "assets")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(filepath.Dir(doc), ".assets")); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
-	if w := response(s, doc, "./assets/image.png"); w.Code != 403 {
+	if w := response(s, doc, "./.assets/image.png"); w.Code != 403 {
 		t.Fatal(w.Code)
 	}
 	if _, err := s.Save(context.Background(), doc, "image.png", bytes.NewReader(pixel)); err == nil {
@@ -146,7 +146,7 @@ func TestImportValidation(t *testing.T) {
 	if _, err = s.Save(ctx, doc, "image.png", bytes.NewReader(pixel)); err == nil {
 		t.Fatal("ignored cancellation")
 	}
-	entries, _ := os.ReadDir(filepath.Join(filepath.Dir(doc), "assets"))
+	entries, _ := os.ReadDir(filepath.Join(filepath.Dir(doc), ".assets"))
 	if len(entries) != 1 {
 		t.Fatal("cancel left a file", entries)
 	}

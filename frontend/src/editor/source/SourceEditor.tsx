@@ -2,13 +2,14 @@ import { useLayoutEffect, useRef } from 'react'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { markdown } from '@codemirror/lang-markdown'
 import { syntaxTree, bracketMatching } from '@codemirror/language'
 import { search, SearchQuery, setSearchQuery, findNext, findPrevious, replaceNext, replaceAll } from '@codemirror/search'
 import { codeTheme } from '../codeTheme'
+import { codeContext } from './context'
 import { imageMarkdown } from '../imageUtils'
 import { imagePlaceholders } from './imagePlaceholder'
 import { frontmatterEnd } from '../sourceProtection'
+import { splitProperties } from '../documentProperties'
 import type { EditorHandle, EditorViewport, Heading } from '../contract'
 
 export default function SourceEditor({ content, largeFile, onChange, onHeadings, onReady, onDispose }: {
@@ -22,7 +23,8 @@ export default function SourceEditor({ content, largeFile, onChange, onHeadings,
     if (!root.current) return
     let destroyed = false
     let outlineKey = ''
-    let metadataEnd = frontmatterEnd(initial.current.content)
+    const metadataBoundary = (text: string) => frontmatterEnd(text) || (splitProperties(text)?.closed === false ? text.length : 0)
+    let metadataEnd = initial.current.largeFile ? frontmatterEnd(initial.current.content) : metadataBoundary(initial.current.content)
     const publishOutline = (state: EditorState) => {
       const headings: Heading[] = []
       syntaxTree(state).iterate({ from: metadataEnd, enter(node) {
@@ -47,7 +49,7 @@ export default function SourceEditor({ content, largeFile, onChange, onHeadings,
     const view = new EditorView({
       parent: root.current,
       state: EditorState.create({ doc: initial.current.content, extensions: [
-        imagePlaceholders, language.of(deferLanguage ? [] : markdown()), history(), lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), bracketMatching(), search(),
+        imagePlaceholders, language.of([]), history(), lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), bracketMatching(), search(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]), codeTheme,
         EditorView.contentAttributes.of({ 'aria-label': 'Markdown 源码编辑器', spellcheck: 'false' }),
         EditorView.updateListener.of(update => {
@@ -57,7 +59,7 @@ export default function SourceEditor({ content, largeFile, onChange, onHeadings,
             update.changes.iterChangedRanges(from => { firstChange = Math.min(firstChange, from) })
             // Editing the body cannot change an already closed block. Include the
             // character after its fence: editing that newline can invalidate it.
-            if (!metadataEnd || firstChange <= metadataEnd) metadataEnd = frontmatterEnd(text)
+            if (!metadataEnd || firstChange <= metadataEnd) metadataEnd = metadataBoundary(text)
             callbacks.current.onChange(text)
           }
           if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) publishOutline(update.state)
@@ -69,13 +71,23 @@ export default function SourceEditor({ content, largeFile, onChange, onHeadings,
     // spend that budget on a transient tab while the user is browsing files.
     // The editable CM document and its undo history already exist.
     let idle: number | undefined
-    const attachLanguage = () => { if (!destroyed) view.dispatch({ effects: language.reconfigure(markdown()) }) }
+    const attachLanguage = async () => {
+      // Load the parser only after the editable document exists. A static import
+      // makes the first large file wait for its entire grammar module chain.
+      const { markdown } = await import('@codemirror/lang-markdown')
+      if (destroyed) return
+      metadataEnd = metadataBoundary(view.state.doc.toString())
+      view.dispatch({ effects: language.reconfigure(markdown()) })
+    }
+    const loadLanguage = () => { void attachLanguage().catch(error => console.error('Markdown language loading failed; source text remains editable.', error)) }
     const settle = deferLanguage ? window.setTimeout(() => {
-      if ('requestIdleCallback' in window) idle = window.requestIdleCallback(attachLanguage, { timeout: 250 })
-      else attachLanguage()
+      if ('requestIdleCallback' in window) idle = window.requestIdleCallback(loadLanguage, { timeout: 250 })
+      else loadLanguage()
     }, 100) : undefined
+    if (!deferLanguage) loadLanguage()
     publishOutline(view.state)
     const handle: EditorHandle = {
+      context: (_target, point) => codeContext(view, point),
       getMarkdown: () => view.state.doc.toString(),
       setDropPoint(x, y) { const pos = view.posAtCoords({ x, y }); if (pos !== null) view.dispatch({ selection: { anchor: pos } }) },
       insertImage(src) {

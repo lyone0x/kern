@@ -11,7 +11,7 @@ import { desktop } from './test-support/desktop.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kern-mcp-test-'))
 const exe = path.join(tmp, 'kern-cli.exe'), root = path.join(tmp, 'Notes'), data = path.join(tmp, 'data')
-fs.copyFileSync(fileURLToPath(new URL('../dist/kern-cli.exe', import.meta.url)), exe)
+fs.copyFileSync(path.join(process.env.KERN_TEST_EXECUTABLE_DIR ?? fileURLToPath(new URL('../dist/', import.meta.url)), 'kern-cli.exe'), exe)
 fs.mkdirSync(root); fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({roots:[root]}))
 const child = spawn(exe, ['mcp'], {cwd:tmp, windowsHide:true, stdio:'pipe'}), exited = once(child,'close')
 let serial = 0, stderr = ''; const pending = new Map()
@@ -43,7 +43,7 @@ try {
   assert.equal(init.serverInfo.version,JSON.parse(execFileSync(exe,['--version'],{encoding:'utf8',windowsHide:true})).data.version)
   send({method:'notifications/initialized'})
   const {result:list}=await request('tools/list',{}).promise
-  assert.deepEqual(list.tools.map(t=>t.name).sort(), ['doc_create','doc_open_in_ui','doc_outline','doc_patch_section','doc_read','doc_update_frontmatter','list_files','search','workspace_info'])
+  assert.deepEqual(list.tools.map(t=>t.name).sort(), ['doc_create','doc_open_in_ui','doc_outline','doc_patch_section','doc_read','doc_update_frontmatter','list_files','search','task_create','task_end','task_list','task_rename','workspace_info'])
   assert(list.tools.every(t=>t.inputSchema.additionalProperties===false));const bad=await request('tools/call',{name:'not_a_tool',arguments:{}}).promise;assert(bad.error)
   const info=await tool('workspace_info');assert.equal(info.mode,'offline','Close existing desktop before this test');assert.deepEqual(info.allowedRoots,[root]);const note=path.join(root,'文 档.md')
   const raw='\uFEFF# A\r\nfirst\r\n## Child\r\n留在原处\r\n';await tool('doc_create',{path:note,content:raw});assert.equal(fs.readFileSync(note,'utf8'),raw)
@@ -53,13 +53,14 @@ try {
   const patch=await tool('doc_patch_section',args);await tool('doc_patch_section',args,'CONFLICT');assert.equal(fs.readFileSync(note,'utf8'),raw.replace('first','--not-a-flag'))
   await tool('doc_update_frontmatter',{path:note,expected_version:patch.version,set:{title:'MCP'}});assert.equal((await tool('doc_outline',{path:note})).frontmatter.title,'MCP');assert.equal(fs.readFileSync(path.join(data,'agent','snapshots',patch.activityId+'.bin'),'utf8'),raw)
   await tool('doc_read',{path:note,root:tmp},'INVALID_ARGUMENT');await tool('doc_open_in_ui',{path:note},'GUI_REQUIRED');await tool('doc_create',{path:path.join(tmp,'outside.md'),content:'no'},'OUT_OF_WORKSPACE');assert(!fs.existsSync(path.join(tmp,'outside.md')))
-  console.log('PASS MCP offline: initialize, 9 declared tools, schema and protocol errors, real scoped read/search/patch/YAML, bytes, version and audit')
+  console.log('PASS MCP offline: initialize, 13 declared tools, schema and protocol errors, real scoped read/search/patch/YAML, bytes, version and audit')
   if(!process.argv.includes('--offline-only')) {
     await desktop(9253,async({c,notes,note:human,fresh,raw:disk,button,delay})=>{
       const online=await tool('workspace_info');assert.equal(online.mode,'online');assert.deepEqual(online.allowedRoots,[notes]);await tool('doc_read',{path:note},'OUT_OF_WORKSPACE')
+      await c.key('/','Slash',191,2);await c.wait(()=>!!document.querySelector('.source-editor .cm-content'))
       await c.evaluate(()=>document.querySelector('.cm-content').focus());await c.key('End','End',35,2);await c.text('PRIVATE_DRAFT');await c.wait(()=>!!document.querySelector('.dirty-dot'))
       const read=await tool('doc_read',{path:human});assert.equal(read.content,disk);const proposal=await tool('doc_patch_section',{path:human,section_id:'sec:A#1',op:'replace',content:'from MCP',expected_version:read.version});assert.equal(proposal.status,'staged');await c.wait(()=>!!document.querySelector('[data-agent-review]'));assert.equal(fs.readFileSync(human,'utf8'),disk)
-      await tool('doc_open_in_ui',{path:human});await c.click('[data-popover-anchor="settings"]');await button('暂停 Agent 写入');await c.wait(()=>document.querySelector('.agent-status')?.textContent==='Agent 已暂停');await tool('doc_create',{path:fresh,content:'no'},'AGENT_PAUSED');assert(!fs.existsSync(fresh));await button('恢复 Agent 写入');await c.wait(()=>document.querySelector('.agent-status')?.textContent!=='Agent 已暂停');await c.key('Escape','Escape',27)
+      await tool('doc_open_in_ui',{path:human});await c.click('[data-popover-anchor="settings"]');await button('暂停全部写入');await c.wait(()=>document.querySelector('.popover')?.textContent.includes('恢复全部写入'));await tool('doc_create',{path:fresh,content:'no'},'AGENT_PAUSED');assert(!fs.existsSync(fresh));await button('恢复全部写入');await c.wait(()=>document.querySelector('.popover')?.textContent.includes('暂停全部写入'));await c.key('Escape','Escape',27)
       // A paused JS thread cannot grant a write probe. Resume only after cancellation.
       await c.send('Debugger.enable');await c.send('Debugger.pause');try{const q=request('tools/call',{name:'doc_create',arguments:{path:fresh,content:'must not commit'}});await delay(180);send({method:'notifications/cancelled',params:{requestId:q.id,reason:'stop'}});const r=await q.promise;assert(r.error||r.result?.isError,JSON.stringify(r))}finally{await c.send('Debugger.resume');await c.send('Debugger.disable')};await delay(160);assert(!fs.existsSync(fresh));await tool('doc_create',{path:fresh,content:'# committed after cancellation'});assert.equal(fs.readFileSync(fresh,'utf8'),'# committed after cancellation')
     });assert.equal((await tool('workspace_info')).mode,'offline');console.log('PASS MCP online: one stdio session across desktop startup/exit, desktop scope, private draft staging, pause/resume, cancel pending write and next successful call')

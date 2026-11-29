@@ -2,8 +2,8 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkFrontmatter from 'remark-frontmatter'
 
-// Let the Markdown library identify metadata; do not interpret its YAML or
-// send it through a rich schema that cannot preserve it.
+// Let the Markdown library identify the exact header boundary without parsing
+// the entire body on each open or source edit.
 const kinds: ('yaml' | 'toml')[] = ['yaml', 'toml']
 const parser = unified().use(remarkParse).use(remarkFrontmatter, kinds)
 const closing = { '-': /(?:\r\n|\n|\r)---[ \t]*(?=\r|\n|$)/, '+': /(?:\r\n|\n|\r)\+\+\+[ \t]*(?=\r|\n|$)/ }
@@ -20,7 +20,4 @@ export function frontmatterEnd(content: string): number {
   const length = end.index + end[0].length
   const root = parser.parse(text.slice(0, length))
   return kinds.some(kind => kind === root.children[0]?.type) ? content.length - text.length + length : 0
-}
-export function protectedSourceReason(content: string): string | undefined {
-  if (frontmatterEnd(content)) return '文档含有元数据，已使用源码模式保护原文。'
 }

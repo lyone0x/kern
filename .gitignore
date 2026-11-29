@@ -21,3 +21,4 @@ frontend/playwright-report/
 /release/
 /cmd/kern/rsrc_windows_*.syso
 /docs
+AGENTS.md

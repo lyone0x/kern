@@ -50,6 +50,7 @@ export function SearchDialogs() {
     if (!open) return
     const abort = new AbortController()
     setFound(emptyResults()); setFiles([]); setSelected(0)
+    if (s.visibilityChanging) { setSearchState('loading'); return () => abort.abort() }
     if (full && !query.trim()) { setSearchState('idle'); return }
     setSearchState('loading')
     const timer = setTimeout(() => {
@@ -77,7 +78,8 @@ export function SearchDialogs() {
           const candidates: QuickFile[] = documents.filter(doc => platform.kind === 'wails'
             ? s.tabs.includes(doc.id) : s.tabs.includes(doc.id) || doc.modTime > 0 || s.directories.some(dir => isInsideDirectory(doc.path, dir.path)))
             .map(doc => ({ documentId: doc.id, name: doc.name, path: doc.path }))
-          const recent: QuickFile[] = s.recentPaths.map(path => ({ path, name: path.split(/[\\/]/).at(-1) ?? path }))
+          // Desktop recent paths are filtered by the same native hidden policy.
+          const recent: QuickFile[] = platform.kind === 'wails' ? [] : s.recentPaths.map(path => ({ path, name: path.split(/[\\/]/).at(-1) ?? path }))
           const seen = new Set<string>()
           const merged = [...candidates.filter(file => matchesName(file, query)), ...indexed, ...recent.filter(file => matchesName(file, query))]
             .filter(file => {
@@ -92,7 +94,7 @@ export function SearchDialogs() {
       void run().catch(() => { if (!abort.signal.aborted) { setFound(emptyResults()); setFiles([]); setSearchState('error') } })
     }, full ? 20 : 0)
     return () => { abort.abort(); clearTimeout(timer) }
-  }, [query, full, open, indexRevision, s.documents, s.tabs, s.directories, s.recentPaths])
+  }, [query, full, open, indexRevision, s.documents, s.tabs, s.directories, s.recentPaths, s.config?.showHidden, s.visibilityChanging])
   useEffect(() => { results.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [selected])
   const count = full ? found.matches.length : files.length
   const openSelected = (index: number) => {

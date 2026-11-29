@@ -86,7 +86,7 @@ function Invoke-WebRequest {
   try {
     const init=await request('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'installed-kern',version:'1'}})
     assert.match(init.result.instructions,/workspace_info.*allowedRoots/);send({method:'notifications/initialized'})
-    const list=await request('tools/list',{});assert.equal(list.result.tools.length,9)
+    const list=await request('tools/list',{});assert.equal(list.result.tools.length,13)
     const workspace=await request('tools/call',{name:'workspace_info',arguments:{}});assert.deepEqual(workspace.result.structuredContent.data.allowedRoots,[notes])
     const read=await request('tools/call',{name:'doc_read',arguments:{path:note}});assert.equal(read.result.structuredContent.data.content,'# Hello\nFrom the installed skill\n')
     child.stdin.end();assert.equal((await exited)[0],0,stderr)

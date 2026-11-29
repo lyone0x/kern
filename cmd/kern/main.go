@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/lyone0x/kern/internal/agent"
 	"github.com/lyone0x/kern/internal/appstate"
 	"github.com/lyone0x/kern/internal/assets"
+	"github.com/lyone0x/kern/internal/buildinfo"
 	"github.com/lyone0x/kern/internal/cli"
 	"github.com/lyone0x/kern/internal/document"
 	"github.com/lyone0x/kern/internal/errs"
@@ -23,6 +26,7 @@ import (
 	"github.com/lyone0x/kern/internal/platform"
 	"github.com/lyone0x/kern/internal/search"
 	"github.com/lyone0x/kern/internal/service"
+	"github.com/lyone0x/kern/internal/update"
 	"github.com/lyone0x/kern/internal/watcher"
 	"github.com/lyone0x/kern/internal/workspace"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -30,6 +34,20 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--recover-update" {
+		if e := update.RunRecoveryHelper(os.Args[2]); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(2)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--apply-update" {
+		if e := update.RunInstallerHelper(os.Args[2]); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(2)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -38,7 +56,24 @@ func main() {
 func run() error {
 	dataDir := flag.String("data-dir", "", "Use an isolated application data directory")
 	debugPort := flag.Int("debug-port", 0, "Local WebView debugging port (development builds only)")
+	updateConfirm := flag.String("update-confirm", "", "Confirm an installed update")
 	flag.Parse()
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if *dataDir == "" {
+		*dataDir, err = appstate.ResolveDataDir(executable)
+		if err != nil {
+			return err
+		}
+	}
+	if recovering, e := update.RecoverInterruptedInstallation(executable, *dataDir, *updateConfirm); e != nil || recovering {
+		return e
+	}
+	if err = update.CheckUpdateConfirmation(executable, *dataDir, *updateConfirm); err != nil {
+		return err
+	}
 	paths, err := launchPaths(flag.Args(), true)
 	if err != nil {
 		return err
@@ -52,16 +87,6 @@ func run() error {
 			_ = listener.Close()
 		}
 	}()
-	executable, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if *dataDir == "" {
-		*dataDir, err = appstate.ResolveDataDir(executable)
-		if err != nil {
-			return err
-		}
-	}
 	state, err := appstate.New(*dataDir)
 	if err != nil {
 		return err
@@ -113,20 +138,33 @@ func run() error {
 	agents := agent.NewSession(state.Dir())
 	runner := &cli.Runner{Store: state, Online: true, Agent: agents}
 	agentService := &service.AgentService{Runner: runner}
+	updates := update.New(state, debugUpdateOptions(update.Options{Current: buildinfo.Version, Kind: update.InstallationKind(executable), Arch: runtime.GOARCH}, *debugPort))
+	defer updates.Close()
+	updateService := &service.UpdateService{Updates: updates}
 	docService := &service.DocumentService{Documents: document.New(), Assets: images, LockFiles: agents.Lock}
-	configService := &service.ConfigService{State: state}
+	configService := &service.ConfigService{State: state, SessionSaved: func(session appstate.Session) {
+		searchIndex.SetRecent(session.RecentPaths[:min(50, len(session.RecentPaths))])
+	}}
 	workspaceService := &service.WorkspaceService{Workspace: workspace.New(state), LockFiles: agents.Lock}
 	windowService := &WindowService{initialPaths: paths}
+	coordinator := &updateCoordinator{updates: updates, agents: agents, window: windowService, exe: executable, key: debugInstallKey(*debugPort), debugPort: *debugPort}
+	updateService.PrepareInstall = coordinator.Prepare
+	updateService.CancelInstall = coordinator.Cancel
+	updateService.CommitInstall = coordinator.Commit
+	windowService.confirmUpdate = func() error { return update.ConfirmInstallation(state.Dir(), *updateConfirm, buildinfo.Version) }
 	var allowClose atomic.Bool
 	app = application.New(application.Options{
 		Name: "Kern", Description: "本地 Markdown 编辑器", Logger: logger,
 		Assets:       application.AssetOptions{Handler: application.AssetFileServerFS(files), Middleware: images.Middleware},
-		Services:     []application.Service{application.NewService(docService), application.NewService(configService), application.NewService(windowService), application.NewService(workspaceService), application.NewService(searchService), application.NewService(agentService)},
+		Services:     []application.Service{application.NewService(docService), application.NewService(configService), application.NewService(windowService), application.NewService(workspaceService), application.NewService(searchService), application.NewService(agentService), application.NewService(updateService)},
 		MarshalError: errs.Marshal,
 		Windows:      application.WindowsOptions{WebviewUserDataPath: filepath.Join(state.Dir(), "webview"), AdditionalBrowserArgs: debugBrowserArgs(*debugPort)},
 	})
+	updates.Changed = func(state update.State) { app.Event.Emit("update:state", state) }
+	updates.Start()
 	fileWatcher, err := watcher.New(watcher.Callbacks{
-		File: func(change watcher.FileChange) { app.Event.Emit("document:external_changed", change) },
+		File:   func(change watcher.FileChange) { app.Event.Emit("document:external_changed", change) },
+		Assets: func(paths []string) { app.Event.Emit("assets:changed", paths) },
 		Tree: func(change watcher.TreeChange) {
 			searchIndex.Refresh(change.ChangedDirs)
 			app.Event.Emit("workspace:tree_changed", change)
@@ -140,6 +178,14 @@ func run() error {
 		return err
 	}
 	defer fileWatcher.Close()
+	images.Read = func(doc, image string) {
+		if err := fileWatcher.TrackAsset(context.Background(), doc, image); err != nil {
+			logger.Warn("image watching failed", "error", err)
+		}
+	}
+	if err = fileWatcher.SetShowHidden(context.Background(), config.ShowHidden); err != nil {
+		return err
+	}
 	agents.Ask = func(p agent.Probe) { app.Event.Emit("agent:probe", p) }
 	agents.Release = func(p agent.Probe) { app.Event.Emit("agent:release", p) }
 	agents.BeforeWrite = fileWatcher.MarkWrite
@@ -154,12 +200,19 @@ func run() error {
 		}
 	}
 	docService.Documents.BeforeWrite = fileWatcher.MarkWrite
-	docService.Saved = searchIndex.Saved
+	docService.Saved = func(path string) {
+		searchIndex.Saved(path)
+		if err := agents.ConfirmSaved(path); err != nil {
+			logger.Error("proposal recovery cleanup failed", "error", err)
+		}
+		agents.Notify()
+	}
 	workspaceService.EntriesChanged = searchIndex.Refresh
 	if err = searchIndex.SetRoots(config.Roots); err != nil {
 		return err
 	}
-	searchIndex.SetExtras(session.RecentPaths)
+	searchIndex.SetShowHidden(config.ShowHidden)
+	searchIndex.SetRecent(session.RecentPaths)
 	docService.TrackPaths = func(ctx context.Context, paths []string) error {
 		// This also seeds roots after frontend listeners are attached.
 		current, err := state.LoadConfig()
@@ -173,11 +226,24 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		searchIndex.SetExtras(append(paths, recent.RecentPaths...))
-		if err = fileWatcher.SetRoots(ctx, current.Roots); err != nil {
-			return err
+		searchIndex.SetExtras(paths)
+		searchIndex.SetRecent(recent.RecentPaths)
+		// Open files retain priority even if broad directory discovery hits its cap.
+		fileErr := fileWatcher.SetFiles(ctx, paths)
+		return errors.Join(fileErr, fileWatcher.SetRoots(ctx, current.Roots))
+	}
+	workspaceService.VisibilityChanged = func(ctx context.Context, show bool) {
+		searcher.Cancel("")
+		searchIndex.SetShowHidden(show)
+		// Invalidate the UI immediately; index completion emits the next revision.
+		app.Event.Emit("search:index_changed")
+		if current, err := state.LoadConfig(); err == nil {
+			app.Event.Emit("workspace:tree_changed", watcher.TreeChange{ChangedDirs: current.Roots})
 		}
-		return fileWatcher.SetFiles(ctx, paths)
+		if err := fileWatcher.SetShowHidden(ctx, show); err != nil {
+			logger.Error("visibility watch failed", "error", err)
+			app.Event.Emit("workspace:watch_error", map[string]string{"message": err.Error()})
+		}
 	}
 	workspaceService.RootsChanged = func(ctx context.Context, roots []string) {
 		if err := searchIndex.SetRoots(roots); err != nil {

@@ -116,7 +116,7 @@ func readMarkdown(allowed []string, path string) ([]byte, error) {
 
 // Collect only paths, never file contents. No symlink traversal; root/subdir
 // narrow the configured scope and are never additional authorization.
-func inventory(ctx context.Context, allowed []string, requested, sub string, depth int) ([]search.File, error) {
+func inventory(ctx context.Context, allowed []string, requested, sub string, depth int, showHidden bool) ([]search.File, error) {
 	if depth < 0 || (sub != "" && (requested == "" || !filepath.IsLocal(sub))) {
 		return nil, errs.New("INVALID_ARGUMENT", "subdir 需要 root 且必须是其相对子目录；depth 不能为负。", nil)
 	}
@@ -143,27 +143,15 @@ func inventory(ctx context.Context, allowed []string, requested, sub string, dep
 	result := []search.File{}
 	seen := map[string]bool{}
 	for _, base := range bases {
+		if !workspace.VisiblePath(base, allowed, showHidden) {
+			continue
+		}
 		root, err := openBoundary(base)
 		if err != nil {
 			return nil, err
 		}
-		err = fs.WalkDir(root.FS(), ".", func(name string, e fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if err = ctx.Err(); err != nil {
-				return err
-			}
-			if name == "." {
-				return nil
-			}
-			if e.Type()&os.ModeSymlink != 0 {
-				return nil
-			}
+		err = workspace.Walk(ctx, root.FS(), showHidden, depth, func(name string, e fs.DirEntry) error {
 			if e.IsDir() {
-				if workspace.IgnoredDir(e.Name()) || (depth > 0 && strings.Count(name, "/")+1 >= depth) {
-					return fs.SkipDir
-				}
 				return nil
 			}
 			if e.Type().IsRegular() && workspace.MarkdownFile(name) {

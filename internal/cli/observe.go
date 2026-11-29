@@ -129,7 +129,7 @@ func (r Runner) openInUI(ctx context.Context, allowed []string, args []string) (
 			return nil, e
 		}
 	}
-	a := r.Agent.Observe("doc open", t.path, *id, document.Version(raw))
+	a := r.Agent.ObserveContext(ctx, "doc open", t.path, *id, document.Version(raw))
 	return map[string]any{"path": t.path, "space": *space, "activityId": a.ID, "line": start}, nil
 }
 

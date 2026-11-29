@@ -20,23 +20,33 @@ type Probe struct {
 	Path string `json:"path"`
 }
 type Patch struct {
-	Record   Record `json:"record"`
-	Base     string `json:"-"`
-	Proposal string `json:"proposal"`
+	Record    Record `json:"record"`
+	Base      string `json:"-"`
+	Proposal  string `json:"proposal"`
+	ref       proposalRef
+	loadError error
 }
 type State struct {
 	ID         string   `json:"id"`
 	Paused     bool     `json:"paused"`
 	Activities []Record `json:"activities"`
+	Tasks      []Task   `json:"tasks"`
+	Calls      []Record `json:"calls"`
 }
 type Session struct {
 	id          string
 	lane        chan struct{}
 	mu          sync.Mutex
+	publication sync.Mutex
 	paused      bool
+	updating    bool
 	recent      []Record
 	patches     map[string]Patch
 	waiting     map[string]chan Human
+	calls       map[string]*execution
+	tasks       []Task
+	tasksLoaded bool
+	tasksError  error
 	History     *History
 	Ask         func(Probe)
 	Release     func(Probe)
@@ -45,7 +55,7 @@ type Session struct {
 }
 
 func NewSession(dir string) *Session {
-	return &Session{id: NewID(), History: NewHistory(dir), lane: make(chan struct{}, 1), patches: map[string]Patch{}, waiting: map[string]chan Human{}}
+	return &Session{id: NewID(), History: NewHistory(dir), lane: make(chan struct{}, 1), patches: map[string]Patch{}, waiting: map[string]chan Human{}, calls: map[string]*execution{}}
 }
 
 // Both human file mutations and agent commits use this cancellable serialization lane.
@@ -56,26 +66,6 @@ func (s *Session) Lock(ctx context.Context) (func(), error) {
 	case s.lane <- struct{}{}:
 		return func() { <-s.lane }, nil
 	}
-}
-func (s *Session) SetPaused(ctx context.Context, v bool) error {
-	release, e := s.Lock(ctx)
-	if e != nil {
-		return e
-	}
-	defer release()
-	s.mu.Lock()
-	s.paused = v
-	s.mu.Unlock()
-	s.signal(Record{})
-	return nil
-}
-func (s *Session) CheckRunning() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.paused {
-		return errs.New("AGENT_PAUSED", "Agent 写入已暂停。", nil)
-	}
-	return nil
 }
 func (s *Session) signal(r Record) {
 	if s.Changed != nil {
@@ -135,51 +125,6 @@ func (s *Session) Answer(id string, h Human) {
 		}
 	}
 }
-func (s *Session) Stage(r Record, before, after []byte) (Record, error) {
-	s.mu.Lock()
-	n := len(before) + len(after)
-	for _, p := range s.patches {
-		n += len(p.Base) + len(p.Proposal)
-	}
-	if n > maxBytes || len(s.patches) >= 50 {
-		s.mu.Unlock()
-		return r, errs.New("STAGING_FULL", "待审阅修改过多，请先处理已有建议。", nil)
-	}
-	r.ID = NewID()
-	r.Time = time.Now().UTC()
-	r.Status = "staged"
-	s.patches[r.ID] = Patch{r, editorText(before), editorText(after)}
-	s.mu.Unlock()
-	s.signal(r)
-	return r, nil
-}
-func (s *Session) Patch(id string) (Patch, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p, ok := s.patches[id]
-	if !ok {
-		return p, errs.New("NOT_FOUND", "该暂存建议已处理或不存在。", nil)
-	}
-	return p, nil
-}
-func (s *Session) Finish(id string, accepted bool) error {
-	s.mu.Lock()
-	p, ok := s.patches[id]
-	if !ok {
-		s.mu.Unlock()
-		return errs.New("NOT_FOUND", "该建议已处理。", nil)
-	}
-	delete(s.patches, id)
-	r := p.Record
-	r.Status = "discarded"
-	if accepted {
-		r.Status = "merged"
-	}
-	s.remember(r)
-	s.mu.Unlock()
-	s.signal(r)
-	return nil
-}
 func (s *Session) remember(r Record) {
 	s.recent = append(s.recent, r)
 	if len(s.recent) > maxRecords {
@@ -188,6 +133,12 @@ func (s *Session) remember(r Record) {
 }
 func (s *Session) Applied(r Record) { s.signal(r) }
 func (s *Session) State() (State, error) {
+	s.mu.Lock()
+	e := s.loadTasks()
+	s.mu.Unlock()
+	if e != nil {
+		return State{}, e
+	}
 	records, e := s.History.List()
 	if e != nil {
 		return State{}, e
@@ -195,19 +146,30 @@ func (s *Session) State() (State, error) {
 	s.History.MarkAvailable(records)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	records = append(records, s.recent...)
+	byID := make(map[string]Record, len(records))
+	for _, r := range records {
+		if _, running := s.calls[r.ID]; !running {
+			byID[r.ID] = r
+		}
+	}
+	for _, r := range s.recent {
+		byID[r.ID] = r
+	}
 	for _, p := range s.patches {
-		records = append(records, p.Record)
+		byID[p.Record.ID] = p.Record
+	}
+	records = make([]Record, 0, len(byID))
+	for _, r := range byID {
+		records = append(records, r)
 	}
 	slices.SortStableFunc(records, func(a, b Record) int { return cmp.Compare(b.Time.UnixNano(), a.Time.UnixNano()) })
-	return State{s.id, s.paused, records}, nil
+	calls := make([]Record, 0, len(s.calls))
+	for _, c := range s.calls {
+		calls = append(calls, c.record)
+	}
+	return State{ID: s.id, Paused: s.paused, Activities: records, Tasks: slices.Clone(s.tasks), Calls: calls}, nil
 }
 
 func (s *Session) Observe(action, path, section, version string) Record {
-	r := Record{ID: NewID(), Time: time.Now().UTC(), Action: action, Path: path, Section: section, After: version, Status: "observed"}
-	s.mu.Lock()
-	s.remember(r)
-	s.mu.Unlock()
-	s.signal(r)
-	return r
+	return s.ObserveContext(context.Background(), action, path, section, version)
 }

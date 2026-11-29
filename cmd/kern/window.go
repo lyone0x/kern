@@ -9,11 +9,12 @@ import (
 )
 
 type WindowService struct {
-	app          *application.App
-	window       *application.WebviewWindow
-	allowClose   *atomic.Bool
-	initialPaths []string
-	opens        openInbox
+	app           *application.App
+	window        *application.WebviewWindow
+	allowClose    *atomic.Bool
+	initialPaths  []string
+	opens         openInbox
+	confirmUpdate func() error
 }
 
 func (s *WindowService) Minimize()       { s.window.Minimise() }
@@ -49,6 +50,12 @@ func dialogResult(path string, err error) (string, error) {
 	return path, nil
 }
 
+func (s *WindowService) Ready() error {
+	if s.confirmUpdate != nil {
+		return s.confirmUpdate()
+	}
+	return nil
+}
 func (s *WindowService) GetAppInfo() map[string]any {
 	return map[string]any{"name": "Kern", "version": buildinfo.Version, "initialPaths": s.initialPaths}
 }

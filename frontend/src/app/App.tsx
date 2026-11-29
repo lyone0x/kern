@@ -10,12 +10,15 @@ import { FindBar } from '../features/search/FindBar'
 import { AppDialogs } from '../features/shell/AppDialogs'
 import { EditorHost } from '../editor/EditorHost'
 import type { EditorHandle, Heading } from '../editor/contract'
-import { isInsideDirectory } from '../platform/contract'
+import { isInsideDirectory, appError } from '../platform/contract'
+import { platform } from '../platform'
 import { useAppStore } from './store'
 import { useCommands } from './useCommands'
 import { useDesktop } from './useDesktop'
 import { AgentCanvas, AgentFiles, AgentFlow } from '../features/agent/AgentSpace'
 import { useSpace } from './agentSpace'
+import { SpaceOverview } from '../features/agent/SpaceOverview'
+import { RecoveryNotice } from '../features/agent/RecoveryNotice'
 import { AgentNotice } from '../features/documents/AgentNotice'
 import '../styles/editor.css'
 import '../styles/dialogs.css'
@@ -30,6 +33,18 @@ export function App() {
   const card = useRef<HTMLElement>(null)
   useCommands()
   useDesktop()
+  const readySent = useRef(false)
+  useEffect(() => {
+    if (readySent.current || s.startup !== 'ready' || doc && !handle) return
+    readySent.current = true
+    void platform.ready?.().catch(error => { readySent.current = false; useAppStore.getState().notify(appError(error).message) })
+  }, [s.startup, doc, handle])
+  useEffect(() => {
+    const narrow = window.matchMedia('(max-width: 1023px)')
+    const resize = () => { if (narrow.matches) useSpace.setState({ files: false, flow: false }) }
+    narrow.addEventListener('change', resize); resize()
+    return () => narrow.removeEventListener('change', resize)
+  }, [])
   useEffect(() => { if (!doc) setHeadings([]); setActiveHeading(null) }, [doc?.id])
   const onHeadings = useCallback((value: Heading[]) => setHeadings(value), [])
   const onReady = useCallback((value: EditorHandle | null) => setHandle(value), [])
@@ -55,11 +70,13 @@ export function App() {
   return <div className="app" style={{ '--document-width': width, '--left-width': `${s.leftWidth}px`, '--right-width': `${s.rightWidth}px`, '--body-size': `${s.fontSize}px` } as React.CSSProperties}>
     <TitleBar />
     <div className="workspace">
+      <div className="workspace-panes" inert={space.overview || s.updating && s.closingWindow} aria-hidden={space.overview || undefined}>
       <button className={`pane-scrim ${(space.agent ? space.files || space.flow : s.leftOpen || s.rightOpen) ? 'visible' : ''}`} aria-label="关闭侧栏遮罩" tabIndex={-1} onClick={() => space.agent ? useSpace.setState({files:false,flow:false}) : useAppStore.setState({ leftOpen: false, rightOpen: false })} />
       {space.agent ? <AgentFiles/> : <FileTreeCard />}
       {(space.agent?space.files:s.leftOpen) && <PaneDivider side="left" />}
       {(space.agent?space.flow:s.rightOpen) && <PaneDivider side="right" />}
       <main className={`inset-card editor-card ${space.agent?'pane-hidden':''}`} inert={space.agent} ref={card} onScrollCapture={updateActiveHeading} aria-label="文档编辑区">
+        <RecoveryNotice />
         {s.startupError && <div className="editor-banner error" role="alert"><AlertCircle size={14} /><span>{s.startupError}</span>{s.startup === 'error' && <button onClick={() => void s.initialize()}>重试</button>}</div>}
         {s.watchError && <div className="editor-banner error" role="alert"><AlertCircle size={14} /><span>{s.watchError}</span><button onClick={() => useAppStore.setState(state => ({ watchRevision: state.watchRevision + 1 }))}>重试监听</button></div>}
         {s.startup === 'loading' ? <div className="pane-empty" role="status">正在恢复工作区…</div> : doc ? <>
@@ -69,7 +86,6 @@ export function App() {
           {doc.assetError && <div className="editor-banner error" role="alert"><AlertCircle size={14} /><span>{doc.assetError}</span><button onClick={() => useAppStore.setState(state => ({ documents: { ...state.documents, [doc.id]: { ...state.documents[doc.id], assetError: undefined } } }))}>关闭提示</button></div>}
           {doc.error && <div className="editor-banner error" role="alert"><AlertCircle size={14} /><span>{doc.error}</span><button onClick={() => void s.saveDocument(doc.id)}>重试</button></div>}
           {doc.forceCM6 && <div className="editor-banner warning"><Info size={14} /><span>文件较大，已使用源码模式。</span><span className="banner-meta">{doc.content.split('\n').length.toLocaleString()} 行</span></div>}
-          {doc.sourceLock && doc.mode === 'source' && <div className="editor-banner"><Info size={14} /><span>{doc.sourceLock}</span></div>}
           {detached && <div className="editor-banner"><ExternalLink size={13} /><span>这份文档不在当前挂载目录中。</span><button onClick={() => s.pinDocument(doc.id)}>固定所在目录</button></div>}
           {s.findOpen && <FindBar editor={handle} />}
           <EditorHost document={doc} onHeadings={onHeadings} onReady={onReady} />
@@ -79,6 +95,8 @@ export function App() {
         handle?.scrollToHeading(heading.position); setActiveHeading(heading.id)
         if (window.innerWidth < 1024) useAppStore.setState({ rightOpen: false })
       }} />}
+      </div>
+      {space.overview && <SpaceOverview />}
     </div>
     <StatusBar />
     <SearchDialogs />

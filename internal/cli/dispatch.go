@@ -21,7 +21,7 @@ type Runner struct {
 	HumanOpen func(path string, line int) error
 }
 
-func (r Runner) Dispatch(ctx context.Context, args []string) (any, error) {
+func (r Runner) Dispatch(ctx context.Context, args []string) (data any, dispatchErr error) {
 	if len(args) == 0 {
 		return nil, errs.New("UNSUPPORTED_COMMAND", "需要工具命令。", nil)
 	}
@@ -30,11 +30,62 @@ func (r Runner) Dispatch(ctx context.Context, args []string) (any, error) {
 		name += " " + rest[0]
 		rest = rest[1:]
 	}
+	taskCommandName := strings.HasPrefix(name, "task ")
+	taskID := ""
+	if !taskCommandName {
+		var err error
+		taskID, rest, err = taskArgument(rest)
+		if err != nil {
+			return nil, err
+		}
+	}
+	write := name == "doc create" || name == "doc patch" || name == "doc frontmatter"
+	// Offline task metadata and audit updates share the existing writer lease.
+	if !r.Online && (write || taskID != "" || taskCommandName) {
+		release, err := platform.AcquireWriterLease(r.Store.Dir())
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
+	observer := r.Agent
+	if observer == nil && !r.Online && (write || taskID != "" || taskCommandName) {
+		observer = agent.NewSession(r.Store.Dir())
+	}
+	if taskCommandName {
+		if observer == nil {
+			return nil, errs.New("DRAFT_STATE_UNAVAILABLE", "任务状态尚未就绪。", nil)
+		}
+		result, err := taskCommand(ctx, observer, name, rest)
+		if r.Online {
+			observer.Notify()
+		}
+		return result, err
+	}
+	if taskID != "" && observer == nil {
+		return nil, errs.New("DRAFT_STATE_UNAVAILABLE", "任务状态尚未就绪。", nil)
+	}
+	if observer != nil {
+		var err error
+		ctx, err = observer.BeginCall(ctx, taskID, name)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err := observer.EndCall(ctx, dispatchErr); err != nil && dispatchErr == nil {
+				dispatchErr = errs.New("AUDIT_PENDING", "操作已返回，但任务记录保存失败，请核对结果后重试。", nil)
+			}
+		}()
+	}
 	mode := "offline"
 	if r.Online {
 		mode = "online"
 	}
-	write := name == "doc create" || name == "doc patch" || name == "doc frontmatter"
+	if write && observer != nil {
+		if err := observer.CheckWrite(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if write && r.Online {
 		if r.Agent == nil {
 			return nil, errs.New("DRAFT_STATE_UNAVAILABLE", "桌面草稿状态尚未确认，未写入磁盘。", nil)
@@ -44,16 +95,9 @@ func (r Runner) Dispatch(ctx context.Context, args []string) (any, error) {
 			return nil, err
 		}
 		defer release()
-		if err = r.Agent.CheckRunning(); err != nil {
+		if err = r.Agent.CheckWrite(ctx); err != nil {
 			return nil, err
 		}
-	}
-	if write && !r.Online {
-		release, err := platform.AcquireWriterLease(r.Store.Dir())
-		if err != nil {
-			return nil, err
-		}
-		defer release()
 	}
 	c, err := r.Store.LoadConfig()
 	if err != nil {
@@ -65,19 +109,19 @@ func (r Runner) Dispatch(ctx context.Context, args []string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return writeNote(ctx, r.Store.Dir(), allowed, m, r.Agent)
+		return writeNote(ctx, r.Store.Dir(), allowed, m, r.Agent, observer)
 	}
 	if name == "doc open" {
 		return r.openInUI(ctx, allowed, rest)
 	}
 	if name == "files list" || name == "search" {
-		data, e := listOrSearch(ctx, allowed, name, rest)
-		if e == nil && r.Agent != nil {
-			r.Agent.Observe(name, "", "", "")
+		data, e := listOrSearch(ctx, allowed, c.ShowHidden, name, rest)
+		if e == nil && observer != nil {
+			observer.ObserveContext(ctx, name, "", "", "")
 		}
 		return data, e
 	}
-	return readCommandObserved(c, args, mode, r.Agent)
+	return readCommandObserved(ctx, c, append(strings.Fields(name), rest...), mode, observer)
 }
 func flags(name string) *flag.FlagSet {
 	f := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -94,7 +138,7 @@ func parse(f *flag.FlagSet, args []string) error {
 	}
 	return nil
 }
-func listOrSearch(ctx context.Context, allowed []string, name string, args []string) (any, error) {
+func listOrSearch(ctx context.Context, allowed []string, showHidden bool, name string, args []string) (any, error) {
 	f := flags(name)
 	root := f.String("root", "", "Narrow the mounted roots")
 	var sub, query, mode string
@@ -113,7 +157,7 @@ func listOrSearch(ctx context.Context, allowed []string, name string, args []str
 	if name == "search" && (strings.TrimSpace(query) == "" || limit < 1 || limit > search.MaxResults || (mode != "filename" && mode != "content")) {
 		return nil, errs.New("INVALID_ARGUMENT", "请检查查询、模式和结果上限（1–500）。", nil)
 	}
-	files, err := inventory(ctx, allowed, *root, sub, depth)
+	files, err := inventory(ctx, allowed, *root, sub, depth, showHidden)
 	if err != nil {
 		return nil, err
 	}

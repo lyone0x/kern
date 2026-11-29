@@ -55,6 +55,10 @@ export function RevealInExplorer(path: string): $CancellablePromise<void> {
     return $Call.ByID(2967880277, path);
 }
 
+export function SetShowHidden(show: boolean): $CancellablePromise<void> {
+    return $Call.ByID(789014361, show);
+}
+
 export function TrashEntry(path: string): $CancellablePromise<void> {
     return $Call.ByID(836758790, path);
 }

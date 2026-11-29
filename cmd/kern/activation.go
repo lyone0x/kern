@@ -85,6 +85,7 @@ func (q *openInbox) beginClose() error {
 	q.closing = true
 	return nil
 }
+func (q *openInbox) cancelClose() { q.mu.Lock(); q.closing = false; q.mu.Unlock() }
 func (s *WindowService) activate(args []string) error {
 	paths, err := launchPaths(args, false)
 	if err != nil {

@@ -6,6 +6,7 @@ import {desktop} from './test-support/desktop.mjs'
 // Run against the compiled Wails window. Old previews, late scans or changes to
 // a disk file must not replace the latest query or the open human draft.
 await desktop(9255, async ({c,note,raw,delay}) => {
+  await c.key('/','Slash',191,2);await c.wait(()=>!!document.querySelector('.source-editor .cm-content'))
   await c.evaluate(()=>document.querySelector('.cm-content').focus()); await c.key('End','End',35,2); await c.text('private-query-NEW'); await c.wait(()=>!!document.querySelector('.dirty-dot'))
   await c.key('F','KeyF',70,10); await c.wait(()=>!!document.querySelector('input[role="combobox"]'))
   const type=async s=>c.evaluate(s=>{const i=document.querySelector('input[role="combobox"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,s);i.dispatchEvent(new Event('input',{bubbles:true}))},s)

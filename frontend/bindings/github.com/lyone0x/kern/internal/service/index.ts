@@ -5,11 +5,13 @@ import * as AgentService from "./agentservice.js";
 import * as ConfigService from "./configservice.js";
 import * as DocumentService from "./documentservice.js";
 import * as SearchService from "./searchservice.js";
+import * as UpdateService from "./updateservice.js";
 import * as WorkspaceService from "./workspaceservice.js";
 export {
     AgentService,
     ConfigService,
     DocumentService,
     SearchService,
+    UpdateService,
     WorkspaceService
 };

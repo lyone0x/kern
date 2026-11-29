@@ -5,3 +5,5 @@
 .tree-operation-error button { margin-left: 6px; color: var(--accent); }
 .tree-chevron-open { transform: rotate(90deg); }
 .tree-root:has([data-popover-surface]) .root-menu { opacity: 1; }
+.file-row.hidden-entry { color: var(--text-dim); }
+.file-row.hidden-entry:is(.selected, :focus-visible) { color: var(--text); }

@@ -25,21 +25,25 @@ type File struct {
 }
 
 type Index struct {
-	mu         sync.RWMutex
-	roots      []string
-	files      []File
-	extras     []string
-	generation uint64
-	dirty      map[string]bool
-	reset      bool
-	ready      chan struct{}
-	building   bool
-	failure    error
-	ctx        context.Context
-	cancel     context.CancelFunc
-	wake       chan struct{}
-	done       chan struct{}
-	changed    func()
+	mu            sync.RWMutex
+	roots         []string
+	files         []File
+	extras        []string
+	recent        []string
+	visibleRecent []string
+	showHidden    bool
+	generation    uint64
+	dirty         map[string]bool
+	reset         bool
+	ready         chan struct{}
+	building      bool
+	buildCancel   context.CancelFunc
+	failure       error
+	ctx           context.Context
+	cancel        context.CancelFunc
+	wake          chan struct{}
+	done          chan struct{}
+	changed       func()
 }
 
 func NewIndex(changed func()) *Index {
@@ -72,6 +76,27 @@ func (i *Index) SetRoots(paths []string) error {
 	i.generation++
 	i.requestLocked()
 	return nil
+}
+func (i *Index) SetShowHidden(show bool) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.showHidden == show {
+		return
+	}
+	i.showHidden = show
+	i.reset = true
+	i.generation++
+	i.requestLocked()
+}
+func (i *Index) SetRecent(paths []string) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if slices.Equal(i.recent, paths) {
+		return
+	}
+	i.recent = slices.Clone(paths)
+	i.generation++
+	i.requestLocked()
 }
 func (i *Index) SetExtras(paths []string) {
 	i.mu.Lock()
@@ -107,6 +132,9 @@ func (i *Index) Saved(path string) {
 	}
 }
 func (i *Index) requestLocked() {
+	if i.buildCancel != nil {
+		i.buildCancel()
+	}
 	if !i.building {
 		i.ready = make(chan struct{})
 		i.building = true
@@ -136,12 +164,16 @@ func (i *Index) run() {
 			return
 		case <-i.wake:
 		}
-		i.mu.RLock()
+		i.mu.Lock()
 		if !i.building {
-			i.mu.RUnlock()
+			i.mu.Unlock()
 			continue
 		}
+		buildCtx, cancelBuild := context.WithCancel(i.ctx)
+		i.buildCancel = cancelBuild
 		roots := slices.Clone(i.roots)
+		showHidden := i.showHidden
+		recent := slices.Clone(i.recent)
 		generation := i.generation
 		reset := i.reset
 		dirs := make([]string, 0, len(i.dirty))
@@ -149,7 +181,7 @@ func (i *Index) run() {
 			dirs = append(dirs, dir)
 		}
 		old := i.files
-		i.mu.RUnlock()
+		i.mu.Unlock()
 		next := map[string]File{}
 		if !reset {
 			for _, file := range old {
@@ -187,42 +219,33 @@ func (i *Index) run() {
 				} else if !platform.Within(dir, root) {
 					continue
 				}
-				err := filepath.WalkDir(scope, func(path string, entry fs.DirEntry, walkErr error) error {
-					if err := i.ctx.Err(); err != nil {
-						return err
-					}
-					i.mu.RLock()
-					stale := generation != i.generation
-					i.mu.RUnlock()
-					if stale {
-						return context.Canceled
-					}
-					if walkErr != nil {
-						if os.IsNotExist(walkErr) {
-							return nil
-						}
-						return walkErr
-					}
-					if entry.Type()&os.ModeSymlink != 0 {
-						return nil
-					}
-					if entry.IsDir() {
-						if path != root && workspace.IgnoredDir(entry.Name()) {
-							return filepath.SkipDir
-						}
-						return nil
-					}
-					if workspace.MarkdownFile(path) {
+				if !workspace.VisiblePath(scope, []string{root}, showHidden) {
+					continue
+				}
+				err := workspace.WalkDirectory(buildCtx, root, scope, showHidden, 0, func(name string, entry fs.DirEntry) error {
+					path := filepath.Join(scope, filepath.FromSlash(name))
+					if !entry.IsDir() && workspace.MarkdownFile(path) {
 						next[platform.Key(path)] = File{path, entry.Name(), root}
 					}
 					return nil
 				})
-				if err != nil {
+				if err != nil && !os.IsNotExist(err) {
 					failures = append(failures, err)
 				}
 			}
 		}
+		visibleRecent := make([]string, 0, len(recent))
+		for _, path := range recent {
+			if buildCtx.Err() != nil {
+				break
+			}
+			if workspace.VisiblePath(path, roots, showHidden) {
+				visibleRecent = append(visibleRecent, path)
+			}
+		}
+		cancelBuild()
 		i.mu.Lock()
+		i.buildCancel = nil
 		if generation != i.generation {
 			i.requestLocked()
 			i.mu.Unlock()
@@ -234,6 +257,7 @@ func (i *Index) run() {
 		}
 		sort.Slice(files, func(a, b int) bool { return files[a].Path < files[b].Path })
 		i.files = files
+		i.visibleRecent = visibleRecent
 		i.failure = errors.Join(failures...)
 		i.reset = false
 		clear(i.dirty)
@@ -262,7 +286,7 @@ func (i *Index) snapshot(ctx context.Context) ([]File, []string, error) {
 			i.mu.RUnlock()
 			continue
 		}
-		files, extras, failure := i.files, slices.Clone(i.extras), i.failure
+		files, extras, failure := i.files, slices.Concat(i.extras, i.visibleRecent), i.failure
 		i.mu.RUnlock()
 		return files, extras, failure
 	}

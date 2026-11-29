@@ -15,9 +15,20 @@ import (
 	"github.com/lyone0x/kern/internal/errs"
 	"github.com/lyone0x/kern/internal/ipc"
 	"github.com/lyone0x/kern/internal/mcp"
+	"github.com/lyone0x/kern/internal/platform"
 )
 
 func main() {
+	if exe, e := os.Executable(); e == nil {
+		if e = platform.CheckInstallationUpdate(exe); e != nil {
+			if len(os.Args) == 2 && os.Args[1] == "mcp" {
+				fmt.Fprintln(os.Stderr, e)
+			} else {
+				_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": json.RawMessage(errs.Marshal(e))})
+			}
+			os.Exit(2)
+		}
+	}
 	if len(os.Args) == 2 && os.Args[1] == "mcp" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		err := mcp.Serve(ctx, route, buildinfo.Version)

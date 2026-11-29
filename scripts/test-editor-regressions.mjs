@@ -5,6 +5,7 @@ import path from 'node:path'
 import {desktop} from './test-support/desktop.mjs'
 
 await desktop(9256,async({c,note,back,notes,button,delay})=>{
+  await c.key('/','Slash',191,2);await c.wait(()=>!!document.querySelector('.source-editor .cm-content'))
   await c.wait(()=>document.querySelectorAll('.outline-list button').length===3)
   await c.evaluate(()=>{const s=document.querySelector('.source-editor .cm-scroller');s.scrollTop=s.scrollHeight})
   await c.wait(()=>document.querySelector('.outline-list .selected')?.textContent==='Tail')
@@ -14,7 +15,7 @@ await desktop(9256,async({c,note,back,notes,button,delay})=>{
   assert(fs.readFileSync(note,'utf8').endsWith('\r\n中文末尾'))
   assert(fs.readFileSync(note,'utf8').startsWith('\ufeff---\r\ntitle: keep # exact\r\n---\r\n'))
   await c.click('[data-popover-anchor="about"]')
-  const version=JSON.parse((await import('node:child_process')).execFileSync(path.resolve('dist/kern-cli.exe'),['--version'],{encoding:'utf8'})).data.version
+  const version=JSON.parse((await import('node:child_process')).execFileSync(path.resolve(process.env.KERN_TEST_EXECUTABLE_DIR ?? 'dist','kern-cli.exe'),['--version'],{encoding:'utf8'})).data.version
   assert((await c.evaluate(()=>document.querySelector('.about-brand').textContent)).includes(version))
   await c.key('Escape','Escape',27)
   // External changes must refresh clean tabs and preserve local input on conflicts.
@@ -51,7 +52,7 @@ await desktop(9256,async({c,note,back,notes,button,delay})=>{
   await c.key('/','Slash',191,2)
   await c.wait(()=>document.querySelector('.cm-content')?.textContent.includes('Rich末尾'))
   await c.key('s','KeyS',83,2);await c.wait(()=>!document.querySelector('.dirty-dot'))
-  const rich=fs.readFileSync(back,'utf8');assert(rich.includes('$x^2$'));assert(rich.includes('```mermaid'));assert(rich.includes('|'));assert(rich.includes('Rich末尾'));assert(rich.includes('**粗体**'));assert(!rich.includes('onclick'));assert(!rich.includes('<script'));assert(rich.includes('./assets/'));assert(!rich.includes('kern-import-'));assert.equal(fs.readdirSync(path.join(notes,'assets')).length,1)
+  const rich=fs.readFileSync(back,'utf8');assert(rich.includes('$x^2$'));assert(rich.includes('```mermaid'));assert(rich.includes('|'));assert(rich.includes('Rich末尾'));assert(rich.includes('**粗体**'));assert(!rich.includes('onclick'));assert(!rich.includes('<script'));assert(rich.includes('./.assets/'));assert(!rich.includes('kern-import-'));assert.equal(fs.readdirSync(path.join(notes,'.assets')).length,1)
   // Theme changes must not replace the live editor or disturb selection.
   await c.evaluate(()=>{window.__qaEditor=document.querySelector('.cm-content');window.__qaSelection=getSelection().toString()})
   await c.click('[aria-label="切换深色"]')

@@ -1,4 +1,4 @@
-// Package mcp translates the nine public tools to argument vectors. It has no
+// Package mcp translates the public tools to argument vectors. It has no
 // filesystem authority and never decides whether it may run offline.
 package mcp
 
@@ -35,7 +35,7 @@ type tool struct {
 
 var pathArg = req("path", "string")
 var version = req("expected_version", "string")
-var tools = []tool{
+var tools = withTaskArguments([]tool{
 	{"workspace_info", "workspace info", "Get the authorized roots and the current online/offline mode.", nil},
 	{"list_files", "files list", "List Markdown paths. Depth zero includes all levels.", []field{f("root", "string"), f("subdir", "string"), f("depth", "integer")}},
 	{"search", "search", "Search filenames or disk contents within authorized roots.", []field{req("query", "string"), choice("mode", false, "filename", "content"), f("root", "string"), f("limit", "integer")}},
@@ -45,6 +45,18 @@ var tools = []tool{
 	{"doc_patch_section", "doc patch", "Apply a versioned section change. A staged result is a proposal, not a disk write.", []field{pathArg, req("section_id", "string"), choice("op", true, "replace", "append", "insert_after"), req("content", "string"), version}},
 	{"doc_update_frontmatter", "doc frontmatter", "Set or remove top-level YAML keys without rewriting the body. Supply set and/or unset.", []field{pathArg, f("set", "object"), f("unset", "array"), version}},
 	{"doc_open_in_ui", "doc open", "Locate a document in the running desktop. Defaults to the Agent space; human space must be requested explicitly.", []field{pathArg, f("section_id", "string"), choice("space", false, "agent", "human")}},
+})
+
+func withTaskArguments(items []tool) []tool {
+	for i := range items {
+		items[i].fields = append(items[i].fields, f("task_id", "string"))
+	}
+	return append(items,
+		tool{"task_create", "task create", "Create a named task for one goal. Reuse the returned ID across related calls.", []field{req("name", "string")}},
+		tool{"task_rename", "task rename", "Rename an existing task without changing its identity.", []field{req("task_id", "string"), req("name", "string")}},
+		tool{"task_end", "task end", "Signal that the Agent finished this goal. Pending human review remains pending.", []field{req("task_id", "string")}},
+		tool{"task_list", "task list", "List known tasks to recover an ID; no file authority is granted.", nil},
+	)
 }
 
 func (t tool) schema() any {
@@ -130,7 +142,7 @@ func result(value any, err error) (*sdk.CallToolResult, error) {
 	return &sdk.CallToolResult{IsError: err != nil, StructuredContent: json.RawMessage(b), Content: []sdk.Content{&sdk.TextContent{Text: string(b)}}}, nil
 }
 func New(dispatch Dispatch, version string) *sdk.Server {
-	s := sdk.NewServer(&sdk.Implementation{Name: "kern", Version: version}, &sdk.ServerOptions{Instructions: `Kern manages local Markdown notes on Windows. Start with workspace_info and stay within allowedRoots; if empty, ask the user to add a folder in Kern. Reads and search return disk content, never human drafts. Find the document, read doc_outline and the needed section, then use its exact section_id and fresh version as expected_version for a minimal edit. A mutation with status applied is committed; staged is only a proposal awaiting human review, and acceptance first merges into their draft. CONFLICT or SECTION_NOT_FOUND requires a fresh read; AGENT_PAUSED requires the user to resume. After timeout, cancellation, disconnection or AUDIT_PENDING, check the disk version before retrying: cancellation cannot undo a committed write. Never bypass protection by writing files directly or switching configurations. Tools automatically route online/offline on every call. Ordinary calls preserve human focus and tabs; doc_open_in_ui defaults to Agent space, and human space requires an explicit user request. GUI_REQUIRED means the user must start Kern. Use the schemas from tools/list; results contain the same JSON envelope in structuredContent and content text.`})
+	s := sdk.NewServer(&sdk.Implementation{Name: "kern", Version: version}, &sdk.ServerOptions{Instructions: `Kern manages local Markdown notes on Windows. Start with workspace_info and stay within allowedRoots; if empty, ask the user to add a folder in Kern. For each goal, call task_create with a concise name, then include its task_id in all related reads, searches and writes across CLI or MCP calls. Reuse the ID for the same goal; task_rename changes its name and task_end explicitly marks your work finished. A staged proposal still needs human review after task_end. task_list helps recover an existing ID; calls without task_id remain compatible as ungrouped activity. Reads and search return disk content, never human drafts. Find the document, read doc_outline and the needed section, then use its exact section_id and fresh version as expected_version for a minimal edit. A mutation with status applied is committed; staged is only a proposal awaiting human review, and acceptance first merges into their draft. CONFLICT or SECTION_NOT_FOUND requires a fresh read; AGENT_PAUSED (global) or TASK_PAUSED (this task) requires the user to resume the applicable write control; reads/search continue. Keep the task ID rather than bypassing the pause with a new task. Tasks, pauses and proposals survive restarts; an interrupted task resumes only on explicit ID reuse, and recovery never replays a write. HISTORY_FULL, SNAPSHOTS_FULL, STAGING_FULL or TASKS_FULL requires handling pending proposals, ending finished tasks or user archival, not deleting state or changing IDs to bypass a limit. TASK_STATE_FAILED or STAGING_CORRUPT requires repair through Kern. After timeout, cancellation, disconnection or AUDIT_PENDING, check the disk version before retrying: cancellation cannot undo a committed write. Never bypass protection by writing files directly or switching configurations. Tools automatically route online/offline on every call. Ordinary calls preserve human focus and tabs; doc_open_in_ui defaults to Agent space, and human space requires an explicit user request. GUI_REQUIRED means the user must start Kern. Use the schemas from tools/list; results contain the same JSON envelope in structuredContent and content text.`})
 	for _, t := range tools {
 		s.AddTool(&sdk.Tool{Name: t.name, Description: t.description, InputSchema: t.schema()}, func(ctx context.Context, q *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			args, e := t.argv(q.Params.Arguments)

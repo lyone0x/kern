@@ -4,9 +4,8 @@ import { createFixtures, mountedDirs } from '../dev/fixtures'
 import { platform } from '../platform'
 import { appError, isInsideDirectory } from '../platform/contract'
 import type { AppConfig, DocumentPayload, EditorMode, MountedDir, SavedSession, Theme, TreeEntry, WidthMode } from '../platform/contract'
-import { protectedSourceReason } from '../editor/sourceProtection'
 
-import { awaitingReview } from './agentState'
+import { awaitingReview, useAgent } from './agentState'
 
 export interface DocumentSession extends DocumentPayload {
   agentGuard?: string
@@ -14,8 +13,6 @@ export interface DocumentSession extends DocumentPayload {
   revision: number
   reloadVersion: number
   mode: EditorMode
-  /** Why preview is unavailable: editing there would rewrite text it cannot represent. */
-  sourceLock?: string
   saveState: 'idle' | 'saving' | 'error'
   error?: string
   assetPending?: boolean
@@ -32,11 +29,8 @@ export type PreviewScene = 'normal' | 'empty' | 'detached' | 'large' | 'conflict
 const desktop = platform.kind === 'wails'
 const narrowWorkspace = () => typeof window !== 'undefined' && window.innerWidth < 1024
 const showFileTree = () => ({ leftOpen: true, ...(narrowWorkspace() ? { rightOpen: false } : {}) })
-/** Every path that loads text into a session picks its mode here, so preview never opens text it would damage. */
-const modeFor = (doc: Pick<DocumentPayload, 'content' | 'forceCM6'>, preferred: EditorMode) => {
-  const sourceLock = doc.forceCM6 ? undefined : protectedSourceReason(doc.content)
-  return { sourceLock, mode: doc.forceCM6 || sourceLock ? 'source' as const : preferred }
-}
+/** Metadata is supported by preview; the large-file route remains independent. */
+const modeFor = (doc: Pick<DocumentPayload, 'content' | 'forceCM6'>, preferred: EditorMode) => ({ mode: doc.forceCM6 ? 'source' as const : preferred })
 const toSession = (doc: DocumentPayload): DocumentSession => ({
   ...doc, savedContent: doc.content, revision: 0, reloadVersion: 0, saveState: 'idle', ...modeFor(doc, 'wysiwyg'),
 })
@@ -67,10 +61,14 @@ interface AppState {
   overlay: Overlay
   closeRequest: string | null
   closingWindow: boolean
+  updating: boolean
+  preparingUpdate: boolean
   closeQueue: string[]
   startup: 'loading' | 'ready' | 'error'
   startupError: string | null
   config: AppConfig | null
+  visibilityChanging: boolean
+  setShowHidden(show: boolean): Promise<void>
   findOpen: boolean
   toast: string | null
   pendingLine: number | null
@@ -96,6 +94,7 @@ interface AppState {
   closeDocument(id: string, discard?: boolean): void
   cancelClose(): void
   requestCloseWindow(): void
+  requestUpdate(): Promise<void>
   finishCloseWindow(): Promise<void>
   toggleMode(): void
   syncRoots(paths: string[]): void
@@ -133,8 +132,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   ...(desktop ? { width: 'standard' as const, fontSize: 15, leftWidth: 236, rightWidth: 210 } : previewPreferences()), leftOpen: typeof window === 'undefined' || window.innerWidth >= 1024,
   rightOpen: typeof window === 'undefined' || window.innerWidth >= 1140,
-  overlay: null, closeRequest: null, closingWindow: false, closeQueue: [], startup: desktop ? 'loading' : 'ready', startupError: null, config: null,
-  findOpen: false, toast: null, pendingLine: null, recentPaths: [],
+  overlay: null, closeRequest: null, closingWindow: false, updating: false, preparingUpdate: false, closeQueue: [], startup: desktop ? 'loading' : 'ready', startupError: null, config: null,
+  findOpen: false, toast: null, pendingLine: null, recentPaths: [], visibilityChanging: false,
   async initialize() {
     if (!platform.loadState || get().startup === 'ready') return
     if (initializing) return initializing
@@ -189,6 +188,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     set(side === 'left' ? { leftWidth: width } : { rightWidth: width }); if (!desktop) rememberReading(get())
   },
   setAutoSave(enabled) { set(s => ({ config: s.config ? { ...s.config, autoSave: enabled } : null })) },
+  async setShowHidden(show) {
+    if (get().visibilityChanging || !get().config || !platform.setShowHidden) return
+    set({ visibilityChanging: true })
+    try {
+      await platform.setShowHidden(show)
+      set(s => ({ config: s.config ? { ...s.config, showHidden: show } : null, treeRevision: s.treeRevision + 1 }))
+    } catch (error) { get().notify(appError(error).message) }
+    finally { set({ visibilityChanging: false }) }
+  },
   async refreshDocument(id) {
     const original = get().documents[id]
     if (!original?.path || !platform.openDocument || !get().tabs.includes(id)) return
@@ -287,6 +295,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   async saveDocument(id, saveAs = false, automatic = false) {
     const doc = get().documents[id]
     if (!doc || doc.saveState === 'saving') return false
+    if (useAgent.getState().reviewing) { if (!automatic) get().notify('请等待当前建议审阅完成，再保存。'); return false }
     if(doc.agentGuard || (automatic && awaitingReview(doc.path))) {if(!automatic)get().notify('正在核对文档状态，请稍后保存。');return false}
     if (doc.assetPending) { if (!automatic) get().notify('图片正在导入，请稍后保存。'); return false }
     if (automatic && (!get().config?.autoSave || !doc.path || !isDirty(doc) || doc.saveState !== 'idle' || doc.readOnly || get().composing || get().closingWindow || get().closeRequest === id)) return false
@@ -362,7 +371,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ tabs, documents, closeQueue, closeRequest: null, activeId: s.activeId === id ? tabs[Math.max(0, index - 1)] ?? null : s.activeId })
     if (closeQueue[0]) get().requestClose(closeQueue[0])
   },
-  cancelClose: () => set({ closeRequest: null, closingWindow: false, closeQueue: [] }),
+  cancelClose() {
+    if (get().updating) void platform.updates?.abortInstall().catch(error => get().notify(appError(error).message))
+    set({ closeRequest: null, closingWindow: false, updating: false, closeQueue: [] })
+  },
+  async requestUpdate() {
+    if (!platform.updates || get().closingWindow || get().preparingUpdate) return
+    if (get().composing || get().fileOperation || useAgent.getState().reviewing || Object.values(get().documents).some(doc => doc.assetPending || doc.externalChecking || doc.agentGuard)) return get().notify('请等待当前输入或文件操作完成后再更新。')
+    if (Object.values(get().documents).some(doc => doc.externalContent !== undefined || doc.externalError)) return get().notify('请先处理文档的外部修改冲突，再更新。')
+    set({ preparingUpdate: true })
+    try {
+      await platform.updates.prepare()
+      if (get().fileOperation || get().composing || useAgent.getState().reviewing || Object.values(get().documents).some(doc => doc.assetPending || doc.externalChecking || doc.agentGuard || doc.externalContent !== undefined || doc.externalError)) {
+        await platform.updates.abortInstall(); return get().notify('编辑状态已变化，请稍后重试更新。')
+      }
+      set({ updating: true });get().requestCloseWindow()
+    } catch (error) { get().notify(appError(error).message) }
+    finally { set({ preparingUpdate: false }) }
+  },
   requestCloseWindow() {
     if (!desktop || get().closingWindow) return
     if (get().fileOperation) return get().notify('文件操作尚未完成，请稍后关闭窗口。')
@@ -374,18 +400,31 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   async finishCloseWindow() {
     try {
-      await platform.saveSession?.(sessionSnapshot(get()))
-      await platform.close?.()
-    } catch (error) { set({ closingWindow: false, closeQueue: [], closeRequest: null }); get().notify(`窗口未关闭：${appError(error).message}`) }
+      const before = get()
+      await platform.saveSession?.(sessionSnapshot(before))
+      if (before.updating) {
+        const current = get()
+        if (!current.updating || !current.closingWindow || current.fileOperation || current.composing || useAgent.getState().reviewing ||
+          before.tabs.join('\n') !== current.tabs.join('\n') || before.activeId !== current.activeId ||
+          current.tabs.some(id => {
+            const doc = current.documents[id]
+            return doc.content !== before.documents[id]?.content || doc.path !== before.documents[id]?.path ||
+              doc.assetPending || doc.externalChecking || doc.agentGuard || doc.externalContent !== undefined || doc.externalError || doc.saveState === 'saving'
+          })) throw new Error('编辑状态已变化，请确认文档后重试更新。')
+        await platform.updates!.install()
+      } else await platform.close?.()
+    } catch (error) {
+      if (get().updating) await platform.updates?.abortInstall().catch(() => {})
+      set({ closingWindow: false, updating: false, closeQueue: [], closeRequest: null }); get().notify(`窗口未关闭：${appError(error).message}`)
+    }
   },
   toggleMode() {
     const { activeId, documents } = get()
     if (!activeId) return
     const doc = documents[activeId]
     if (doc.forceCM6) return get().notify('文件较大，当前使用源码模式。')
-    // Re-check on the way into preview: the text may have gained or lost metadata while in source.
     const next = modeFor(doc, doc.mode === 'source' ? 'wysiwyg' : 'source')
-    set({ documents: { ...documents, [activeId]: { ...doc, ...next } }, ...(next.mode === doc.mode ? { toast: next.sourceLock } : {}) })
+    set({ documents: { ...documents, [activeId]: { ...doc, ...next } } })
   },
   syncRoots(paths) {
     set(s => ({ directories: paths.map(path => s.directories.find(d => pathKey(d.path) === pathKey(path)) ??

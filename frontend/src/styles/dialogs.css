@@ -24,3 +24,10 @@
 .font-size-row button { height: 26px; min-width: 24px; border-radius: 4px; }
 .font-size-row button:not(:disabled):hover { background: var(--hover); }
 .font-size-row output { min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
+.update-controls { min-width: 0; width: 100%; }
+.update-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.update-message.error-text { color: var(--error); }
+.update-progress { appearance: none; display: block; width: calc(100% - 16px); height: 3px; margin: 0 8px 4px; border: 0; background: var(--border); }
+.update-progress::-webkit-progress-bar { background: var(--border); }
+.update-progress::-webkit-progress-value { background: var(--accent); }
+.status-update { color: var(--accent); flex-shrink: 0; }

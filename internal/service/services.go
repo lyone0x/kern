@@ -55,6 +55,9 @@ func (s *DocumentService) Open(ctx context.Context, path string) (document.Docum
 func (s *DocumentService) SaveImageAsset(ctx context.Context, path, name string, data []byte) (string, error) {
 	return s.Assets.Save(ctx, path, name, bytes.NewReader(data))
 }
+func (s *DocumentService) ResolveImagePath(ctx context.Context, path, reference string) (string, error) {
+	return s.Assets.Resolve(ctx, path, reference)
+}
 func (s *DocumentService) Reload(ctx context.Context, path string) (document.Document, error) {
 	return s.Documents.Open(ctx, path)
 }
@@ -80,6 +83,7 @@ func (s *DocumentService) SaveAs(ctx context.Context, request document.SaveReque
 type ConfigService struct {
 	State         *appstate.Store
 	CaptureWindow func() appstate.Window
+	SessionSaved  func(appstate.Session)
 }
 
 func (s *ConfigService) LoadConfig() (appstate.Config, error) { return s.State.LoadConfig() }
@@ -96,5 +100,11 @@ func (s *ConfigService) SaveSession(ctx context.Context, session appstate.Sessio
 	if s.CaptureWindow != nil {
 		session.Window = s.CaptureWindow()
 	}
-	return s.State.SaveSession(ctx, session)
+	if err := s.State.SaveSession(ctx, session); err != nil {
+		return err
+	}
+	if s.SessionSaved != nil {
+		s.SessionSaved(session)
+	}
+	return nil
 }

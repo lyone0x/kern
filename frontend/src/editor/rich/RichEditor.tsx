@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { platform } from '../../platform'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Editor, rootCtx, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, serializerCtx } from '@milkdown/kit/core'
-import { commonmark, imageSchema, toggleStrongCommand, toggleEmphasisCommand, toggleInlineCodeCommand, wrapInHeadingCommand, turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInOrderedListCommand, createCodeBlockCommand } from '@milkdown/kit/preset/commonmark'
-import { gfm, insertTableCommand, toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm'
+import { commonmark, imageSchema, createCodeBlockCommand } from '@milkdown/kit/preset/commonmark'
+import { gfm, insertTableCommand } from '@milkdown/kit/preset/gfm'
 import { history } from '@milkdown/kit/plugin/history'
 import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { $prose, callCommand } from '@milkdown/kit/utils'
@@ -15,7 +16,12 @@ import { languages } from '@codemirror/language-data'
 import { Bold, Italic, Strikethrough, Code, Quote, List, ListOrdered, Table, SquareCode, ChevronDown } from 'lucide-react'
 import { codeTheme } from '../codeTheme'
 import { imageView } from './imageView'
+import { richContext } from './context'
+import { richCommand, canFormat as allowsFormat } from './commands'
+import type { FormatCommand } from '../context'
+import { ImagePathPopover, type SelectedImage } from './ImagePathPopover'
 import { mathExtension } from './math'
+import { documentProperties, propertyNodeName } from './properties'
 import { diagramExtension } from './diagram'
 import { tableTools } from './table'
 import { cleanClipboardHTML } from './paste'
@@ -60,12 +66,25 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
   const path = useRef(documentPath)
   path.current = documentPath
   useLayoutEffect(() => { root.current?.querySelectorAll('.kern-image').forEach(node => node.dispatchEvent(new Event('kern-image-refresh'))) }, [documentPath])
+  useEffect(() => {
+    let disposed = false
+    let off: (() => void) | undefined
+    const key = (value: string) => value.replaceAll('\\', '/').toLowerCase()
+    void platform.onAssetsChanged?.(documents => {
+      if (!path.current || !documents.some(doc => key(doc) === key(path.current!))) return
+      root.current?.querySelectorAll('.kern-image').forEach(node => node.dispatchEvent(new Event('kern-image-refresh')))
+    }).then(unsubscribe => { if (disposed) unsubscribe(); else off = unsubscribe }).catch(() => {})
+    return () => { disposed = true; off?.() }
+  }, [])
   const instance = useRef<Editor | null>(null)
   const formatApplied = useRef(false)
   const callbacks = useRef({ onChange, onHeadings, onReady, onDispose })
   callbacks.current = { onChange, onHeadings, onReady, onDispose }
   const initial = useRef(content)
   const [ready, setReady] = useState(false)
+  const [editingProperties, setEditingProperties] = useState(false)
+  const [selectedImage, setSelectedImage] = useState<SelectedImage | null>(null)
+  useEffect(() => { setSelectedImage(null) }, [documentPath])
   const [error, setError] = useState<string | null>(null)
   useLayoutEffect(() => {
     if (!root.current) return
@@ -84,7 +103,9 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
       if (key !== outlineKey) { outlineKey = key; callbacks.current.onHeadings(headings) }
     }
     const integration = $prose(ctx => new Plugin({
-      props: { nodeViews: { image: node => imageView(node, () => path.current) } },
+      props: { nodeViews: { image: node => imageView(node, () => path.current,
+        selected => { if (!cancelled) setSelectedImage(selected) },
+        element => { if (!cancelled) setSelectedImage(current => current?.element === element ? null : current) }) } },
       appendTransaction(_transactions, _oldState, state) {
         const tr = state.tr
         state.doc.descendants((node, pos) => {
@@ -101,7 +122,9 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
         publishHeadings(view.state.doc)
         return {
           update(next, previous) {
-            if (cancelled || previous.doc.eq(next.state.doc)) return
+            if (cancelled) return
+            setEditingProperties(!allowsFormat(next.state))
+            if (previous.doc.eq(next.state.doc)) return
             // Synchronous snapshots avoid losing the final keystroke on mode/tab changes.
             currentMarkdown = ctx.get(serializerCtx)(next.state.doc)
             callbacks.current.onChange(currentMarkdown)
@@ -126,7 +149,7 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
           ? '<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>' : label
         return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="12" height="12" rx="3"/>${checked ? '<path d="m4.5 8 2.2 2.2 4.8-4.5"/>' : ''}</svg>`
       } }))
-    }).use(commonmark).use(gfm).use(history).use(clipboard).use(codeBlockComponent).use(listItemBlockComponent).use(mathExtension).use(diagramExtension).use(tableTools).use(integration)
+    }).use(commonmark).use(gfm).use(history).use(clipboard).use(codeBlockComponent).use(listItemBlockComponent).use(mathExtension).use(diagramExtension).use(tableTools).use(documentProperties).use(integration)
     instance.current = editor
     void editor.create().then(() => {
       if (cancelled) { void editor.destroy(); mount.remove(); return }
@@ -136,6 +159,7 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
       view.dom.setAttribute('aria-multiline', 'true')
       view.dom.setAttribute('spellcheck', 'false')
       const handle: EditorHandle = {
+        context: (target, point) => { const context = editor.action(ctx => richContext(ctx, target, point)); setSelectedImage(null); return context },
         getMarkdown: () => currentMarkdown,
         setDropPoint(x, y) { const found = view.posAtCoords({ left: x, top: y }); if (found) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(found.pos)))) },
         insertImage(src) {
@@ -162,7 +186,8 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
         captureView: () => ({ anchor: view.state.selection.anchor, head: view.state.selection.head, scrollTop: scroller.scrollTop,
           scrollRatio: scroller.scrollTop / Math.max(1, scroller.scrollHeight - scroller.clientHeight) }),
         restoreView(viewport) {
-          const clamp = (pos: number) => Math.min(Math.max(0, pos), view.state.doc.content.size)
+          const start = view.state.doc.firstChild?.type.name === propertyNodeName ? view.state.doc.firstChild.nodeSize + 1 : 0
+          const clamp = (pos: number) => Math.min(Math.max(0, pos === 0 ? start : pos), view.state.doc.content.size)
           const selection = TextSelection.between(view.state.doc.resolve(clamp(viewport.anchor)), view.state.doc.resolve(clamp(viewport.head)))
           view.dispatch(view.state.tr.setSelection(selection))
           requestAnimationFrame(() => { if (!cancelled) scroller.scrollTop = viewport.scrollTop ?? viewport.scrollRatio * Math.max(0, scroller.scrollHeight - scroller.clientHeight) })
@@ -178,6 +203,11 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
           const next = backwards
             ? [...matches].reverse().find(match => match.to <= selection.from) ?? matches[matches.length - 1]
             : matches.find(match => match.from >= selection.to) ?? matches[0]
+          const position = view.state.doc.resolve(next.from)
+          if (position.parent.type.name === propertyNodeName) {
+            const dom = view.nodeDOM(position.before())
+            dom?.dispatchEvent(new CustomEvent('kern-properties-reveal', { detail: { anchor: position.parentOffset, head: position.parentOffset + next.to - next.from } }))
+          }
           view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, next.from, next.to)).scrollIntoView())
           return matches.length
         },
@@ -205,11 +235,13 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
       mount.remove()
     }
   }, [])
-  const run = (command: () => void) => { if (ready && instance.current) { command(); instance.current.action(ctx => ctx.get(editorViewCtx).focus()) } }
+  const canFormat = ready && !editingProperties
+  const run = (command: () => void) => { if (canFormat && instance.current) { command(); instance.current.action(ctx => ctx.get(editorViewCtx).focus()) } }
+  const format = (command: FormatCommand) => run(() => instance.current?.action(ctx => { const view = ctx.get(editorViewCtx); if (allowsFormat(view.state)) richCommand(ctx, command)(view.state, view.dispatch, view) }))
   return <>
     <div className="format-toolbar" role="toolbar" aria-label="文本格式">
       <DropdownMenu.Root modal={false} onOpenChange={open => { if (open) formatApplied.current = false }}>
-        <DropdownMenu.Trigger asChild><button type="button" className="format-trigger" aria-label="设置段落格式" disabled={!ready}>正文<ChevronDown size={12} /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Trigger asChild><button type="button" className="format-trigger" aria-label="设置段落格式" disabled={!canFormat}>正文<ChevronDown size={12} /></button></DropdownMenu.Trigger>
         <DropdownMenu.Portal><DropdownMenu.Content className="menu-popup format-menu" sideOffset={4} collisionPadding={6} align="start" onCloseAutoFocus={event => {
           if (!formatApplied.current) return
           event.preventDefault()
@@ -217,27 +249,28 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
         }}>
           {[0, 1, 2, 3, 4].map(level => <DropdownMenu.Item key={level} onSelect={() => {
             formatApplied.current = true
-            run(() => instance.current?.action(level ? callCommand(wrapInHeadingCommand.key, level) : callCommand(turnIntoTextCommand.key)))
+            format(level ? `heading${level}` as FormatCommand : 'paragraph')
           }}>{level ? `标题 ${level}` : '正文'}</DropdownMenu.Item>)}
         </DropdownMenu.Content></DropdownMenu.Portal>
       </DropdownMenu.Root>
       <span className="divider" />
       <div className="button-group" onMouseDown={e => e.preventDefault()}>
-        <IconButton label="粗体 (Ctrl+B)" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(toggleStrongCommand.key)))}><Bold size={14} /></IconButton>
-        <IconButton label="斜体 (Ctrl+I)" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(toggleEmphasisCommand.key)))}><Italic size={14} /></IconButton>
-        <IconButton label="删除线" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(toggleStrikethroughCommand.key)))}><Strikethrough size={14} /></IconButton>
-        <IconButton label="行内代码" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(toggleInlineCodeCommand.key)))}><Code size={15} /></IconButton>
+        <IconButton label="粗体 (Ctrl+B)" disabled={!canFormat} onClick={() => format('bold')}><Bold size={14} /></IconButton>
+        <IconButton label="斜体 (Ctrl+I)" disabled={!canFormat} onClick={() => format('italic')}><Italic size={14} /></IconButton>
+        <IconButton label="删除线" disabled={!canFormat} onClick={() => format('strike')}><Strikethrough size={14} /></IconButton>
+        <IconButton label="行内代码" disabled={!canFormat} onClick={() => format('inlineCode')}><Code size={15} /></IconButton>
         <span className="divider" />
-        <IconButton label="引用" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(wrapInBlockquoteCommand.key)))}><Quote size={14} /></IconButton>
-        <IconButton label="无序列表" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(wrapInBulletListCommand.key)))}><List size={15} /></IconButton>
-        <IconButton label="有序列表" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(wrapInOrderedListCommand.key)))}><ListOrdered size={15} /></IconButton>
+        <IconButton label="引用" disabled={!canFormat} onClick={() => format('quote')}><Quote size={14} /></IconButton>
+        <IconButton label="无序列表" disabled={!canFormat} onClick={() => format('bulletList')}><List size={15} /></IconButton>
+        <IconButton label="有序列表" disabled={!canFormat} onClick={() => format('orderedList')}><ListOrdered size={15} /></IconButton>
         <span className="divider" />
-        <IconButton label="插入表格" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(insertTableCommand.key, { row: 3, col: 3 })))}><Table size={14} /></IconButton>
-        <IconButton label="代码块" disabled={!ready} onClick={() => run(() => instance.current?.action(callCommand(createCodeBlockCommand.key)))}><SquareCode size={14} /></IconButton>
+        <IconButton label="插入表格" disabled={!canFormat} onClick={() => run(() => instance.current?.action(callCommand(insertTableCommand.key, { row: 3, col: 3 })))}><Table size={14} /></IconButton>
+        <IconButton label="代码块" disabled={!canFormat} onClick={() => run(() => instance.current?.action(callCommand(createCodeBlockCommand.key)))}><SquareCode size={14} /></IconButton>
       </div>
       <span className="toolbar-hint">Markdown</span>
     </div>
     {error && <div className="editor-banner error" role="alert">编辑器无法启动：{error}</div>}
     <div className="editor-scroller rich-scroller"><div className="rich-editor" ref={root} />{!ready && !error && <div className="editor-loading">正在打开文档…</div>}</div>
+    <ImagePathPopover image={selectedImage} onClose={() => setSelectedImage(null)} />
   </>
 }

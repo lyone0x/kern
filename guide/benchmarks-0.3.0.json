@@ -1,0 +1,250 @@
+{
+  "version": "0.3.0 local candidate",
+  "environment": {
+    "nodeFinal": "24.22.3",
+    "ramBytes": 33752997888,
+    "cpu": "Intel(R) Core(TM) Ultra 7 255H",
+    "build": "26100",
+    "webView2": "158.0.4370.45",
+    "os": "Microsoft Windows 11 家庭中文版",
+    "nativeDpi": 192,
+    "go": "go version go1.26.5 windows/amd64"
+  },
+  "final": {
+    "release": {
+      "coldInteractiveMs": 1641.8976,
+      "secondReadyMs": 435.00780000000003,
+      "residualChildren": 0,
+      "memory": {
+        "privateSamples": 7,
+        "privateWorkingSetBytes": 194658304,
+        "workingSetBytes": 505233408,
+        "processes": 7,
+        "dpi": 192
+      },
+      "dpi": 192,
+      "cliMs": {
+        "read": [
+          319.73,
+          352.78,
+          298.87,
+          303.8,
+          332.71
+        ],
+        "outline": [
+          307.68,
+          323.55,
+          355.36,
+          328.76,
+          314.33
+        ],
+        "patch": [
+          351.58,
+          307.34,
+          369.68,
+          318.35,
+          321.58
+        ]
+      }
+    },
+    "editor": {
+      "full256": [
+        102.4,
+        94.9,
+        89.4
+      ],
+      "largeBytes": 642013,
+      "largeLines": 6002,
+      "largeClickMs": [
+        51.8,
+        30.1,
+        29.3
+      ],
+      "frames": {
+        "count": 294,
+        "fps": 146.6,
+        "p95Ms": 6.2,
+        "scroll": 16225,
+        "renderedLines": 74
+      },
+      "dpr": 2,
+      "nativeDpi": 192,
+      "frameCSS": {
+        "title": 38,
+        "status": 26,
+        "logo": 18,
+        "treeRow": 28
+      },
+      "quick10000": [
+        19.7,
+        16.2,
+        14.3,
+        16.5,
+        11.7
+      ]
+    }
+  },
+  "investigation": {
+    "beforeGrammarDeferral": {
+      "release": {
+        "coldInteractiveMs": 2080.5447,
+        "secondReadyMs": 296.0427,
+        "residualChildren": 0,
+        "memory": {
+          "privateSamples": 7,
+          "privateWorkingSetBytes": 197754880,
+          "workingSetBytes": 507731968,
+          "processes": 7,
+          "dpi": 192
+        },
+        "dpi": 192,
+        "cliMs": {
+          "read": [
+            577.04,
+            441,
+            490.6,
+            649.23,
+            409.13
+          ],
+          "outline": [
+            494.4,
+            445.41,
+            594.01,
+            617.21,
+            376.76
+          ],
+          "patch": [
+            553.14,
+            557,
+            622.18,
+            587.09,
+            398.94
+          ]
+        }
+      },
+      "editor": {
+        "full256": [
+          80,
+          86.9,
+          77.4
+        ],
+        "largeBytes": 642013,
+        "largeLines": 6002,
+        "largeClickMs": [
+          73.1,
+          29,
+          27.4
+        ],
+        "frames": {
+          "count": 298,
+          "fps": 148.6,
+          "p95Ms": 12.1,
+          "scroll": 16445,
+          "renderedLines": 74
+        },
+        "dpr": 2,
+        "nativeDpi": 192,
+        "frameCSS": {
+          "title": 38,
+          "status": 26,
+          "logo": 18,
+          "treeRow": 28
+        },
+        "quick10000": [
+          14.3,
+          12.6,
+          11.8,
+          14.3,
+          14.6
+        ]
+      }
+    },
+    "repeatBeforeDeferral": {
+      "full256": [
+        94,
+        88.1,
+        91.1
+      ],
+      "largeBytes": 642013,
+      "largeLines": 6002,
+      "largeClickMs": [
+        75.3,
+        24.6,
+        26
+      ],
+      "frames": {
+        "count": 303,
+        "fps": 151.5,
+        "p95Ms": 6.4,
+        "scroll": 16720,
+        "renderedLines": 74
+      },
+      "sourceLoads": [
+        {
+          "name": "SourceEditor-Bf1S3-m0.js",
+          "startTime": 1203.8999996185303,
+          "duration": 5.800000190734863
+        }
+      ],
+      "dpr": 2,
+      "nativeDpi": 192,
+      "frameCSS": {
+        "title": 38,
+        "status": 26,
+        "logo": 18,
+        "treeRow": 28
+      },
+      "quick10000": [
+        12.7,
+        13.7,
+        10.7,
+        10.9,
+        12.5
+      ]
+    },
+    "firstAfterDeferral": {
+      "full256": [
+        121.7,
+        98.6,
+        89.2
+      ],
+      "largeBytes": 642013,
+      "largeLines": 6002,
+      "largeClickMs": [
+        47.9,
+        25,
+        23.1
+      ],
+      "frames": {
+        "count": 303,
+        "fps": 151.5,
+        "p95Ms": 12,
+        "scroll": 16720,
+        "renderedLines": 74
+      },
+      "dpr": 2,
+      "nativeDpi": 192,
+      "frameCSS": {
+        "title": 38,
+        "status": 26,
+        "logo": 18,
+        "treeRow": 28
+      },
+      "quick10000": [
+        10.4,
+        12.7,
+        10.8,
+        9.5,
+        9.6
+      ]
+    }
+  },
+  "limitations": [
+    "Every sample is judged independently; final performance gate fails.",
+    "Separate sequential release and editor sessions; OS caches not flushed.",
+    "First full-text result is not a complete first screen.",
+    "rAF callbacks are not measured GPU presentation.",
+    "0.1.0 frontmatter fixture opened in source mode; 0.3.0 opens in preview, so first source use includes module loading.",
+    "Functional and packaging checks do not imply all v1.0 budgets or native DPI/IME coverage."
+  ]
+}

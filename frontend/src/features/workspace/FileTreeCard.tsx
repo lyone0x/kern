@@ -45,8 +45,7 @@ export function FileTreeCard() {
       })}
     </div>
     <div className="tree-footer">
-      <button className="open-file-button" data-popover-anchor="open" aria-haspopup="dialog" aria-expanded={s.overlay === 'open'} onClick={() => s.openOverlay(s.overlay === 'open' ? null : 'open')}><FolderOpen size={14} />打开文件…<kbd>Ctrl+O</kbd></button>
-      <div><span>本地工作区</span><span>Ctrl+P 跳转</span></div>
+      <button className="open-file-button" data-popover-anchor="open" aria-haspopup="dialog" aria-expanded={s.overlay === 'open'} onClick={() => s.openOverlay(s.overlay === 'open' ? null : 'open')}><FolderOpen size={14} /><span>打开文件…</span></button>
     </div>
   </aside>
 }

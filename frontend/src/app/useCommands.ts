@@ -1,22 +1,26 @@
 import { useEffect } from 'react'
 import { isDirty, useAppStore } from './store'
-import { useSpace,toggleSpace,toggleAgentPane } from './agentSpace'
+import { useSpace,toggleOverview,toggleAgentPane } from './agentSpace'
 import { platform } from '../platform'
 
 export function useCommands() {
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
-      if (event.isComposing || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return
+      if (event.isComposing || event.defaultPrevented) return
       const s = useAppStore.getState()
       if (s.composing || event.keyCode === 229 || s.closeRequest || s.closingWindow || s.startup !== 'ready' || event.repeat) return
+      const inPopover = s.overlay || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))
+      if (!inPopover && useSpace.getState().overview && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); toggleOverview(false); return }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       const key = event.key.toLowerCase()
       const run = (command: () => void) => { event.preventDefault(); event.stopPropagation(); command() }
       if (import.meta.env.DEV && platform.kind === 'browser-preview' && event.ctrlKey && event.shiftKey && key === 'd' && (!s.overlay || s.overlay === 'preview')) {
         run(() => s.openOverlay(s.overlay === 'preview' ? null : 'preview'))
         return
       }
-      if (s.overlay || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
-      if(platform.agent && key==='a' && event.shiftKey){run(()=>toggleSpace());return}
+      if (inPopover) return
+      if(platform.agent && key==='a' && event.shiftKey){run(()=>toggleOverview());return}
+      if (useSpace.getState().overview) { run(() => {}); return }
       if (useSpace.getState().agent) {
         if (key === 'o' && event.shiftKey) run(() => toggleAgentPane('right'))
         else if (event.code === 'Backslash') run(() => toggleAgentPane('left'))

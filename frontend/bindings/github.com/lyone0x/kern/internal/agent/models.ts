@@ -35,6 +35,9 @@ export class Human {
 
 export class Record {
     "id": string;
+    "taskId"?: string;
+    "callId"?: string;
+    "errorCode"?: string;
     "time": string;
     "action": string;
     "path": string;
@@ -44,6 +47,8 @@ export class Record {
     "status": string;
     "undoOf"?: string;
     "canRollback"?: boolean;
+    "recoveryError"?: string;
+    "recovered"?: boolean;
 
     /** Creates a new Record instance. */
     constructor($$source: Partial<Record> = {}) {
@@ -82,6 +87,8 @@ export class State {
     "id": string;
     "paused": boolean;
     "activities": Record[];
+    "tasks": Task[];
+    "calls": Record[];
 
     /** Creates a new State instance. */
     constructor($$source: Partial<State> = {}) {
@@ -94,6 +101,12 @@ export class State {
         if (!("activities" in $$source)) {
             this["activities"] = [];
         }
+        if (!("tasks" in $$source)) {
+            this["tasks"] = [];
+        }
+        if (!("calls" in $$source)) {
+            this["calls"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -103,14 +116,72 @@ export class State {
      */
     static createFrom($$source: any = {}): State {
         const $$createField2_0 = $$createType1;
+        const $$createField3_0 = $$createType3;
+        const $$createField4_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("activities" in $$parsedSource) {
             $$parsedSource["activities"] = $$createField2_0($$parsedSource["activities"]);
         }
+        if ("tasks" in $$parsedSource) {
+            $$parsedSource["tasks"] = $$createField3_0($$parsedSource["tasks"]);
+        }
+        if ("calls" in $$parsedSource) {
+            $$parsedSource["calls"] = $$createField4_0($$parsedSource["calls"]);
+        }
         return new State($$parsedSource as Partial<State>);
+    }
+}
+
+/**
+ * Tasks describe intent across many requests. They confer no file authority.
+ */
+export class Task {
+    "id": string;
+    "name": string;
+    "status": string;
+    "paused": boolean;
+    "archived": boolean;
+    "created": string;
+    "updated": string;
+
+    /** Creates a new Task instance. */
+    constructor($$source: Partial<Task> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("paused" in $$source)) {
+            this["paused"] = false;
+        }
+        if (!("archived" in $$source)) {
+            this["archived"] = false;
+        }
+        if (!("created" in $$source)) {
+            this["created"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("updated" in $$source)) {
+            this["updated"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Task instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Task {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Task($$parsedSource as Partial<Task>);
     }
 }
 
 // Private type creation functions
 const $$createType0 = Record.createFrom;
 const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = Task.createFrom;
+const $$createType3 = $Create.Array($$createType2);

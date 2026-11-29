@@ -28,7 +28,7 @@ func (r Runner) Merge(ctx context.Context, id, version, draft string) (string, e
 	if e != nil {
 		return "", e
 	}
-	if document.Version(raw) != version {
+	if document.Version(raw) != version || version != p.Record.Before {
 		return "", conflict(document.Version(raw))
 	}
 	return agent.MergeDraft(p.Base, draft, p.Proposal)
@@ -71,7 +71,7 @@ func (r Runner) Rollback(ctx context.Context, id string) error {
 	if h.Kind == "dirty" {
 		return errs.New("CONFLICT", "文档有未保存的草稿，未撤回。", nil)
 	}
-	undo := agent.Record{UndoOf: id, Action: "rollback", Path: t.path, Section: old.Section, Before: old.After, After: old.Before}
+	undo := agent.Record{TaskID: old.TaskID, UndoOf: id, Action: "rollback", Path: t.path, Section: old.Section, Before: old.After, After: old.Before}
 	g := publishGuard{session: r.Agent, path: t.path, version: old.After}
 	defer g.close()
 	check := func() error {
@@ -109,7 +109,7 @@ func (r Runner) Rollback(ctx context.Context, id string) error {
 		if r.Agent.BeforeWrite != nil {
 			r.Agent.BeforeWrite(t.path, old.Before)
 		}
-		return commitBytes(ctx, t, Edit{undo, current, snap, mode}, check)
+		return commitBytes(ctx, t, Edit{undo, current, snap, mode}, check, nil)
 	})
 	if e == nil {
 		r.Agent.Applied(result)

@@ -134,6 +134,12 @@ jobs:
           # require newer .NET APIs and must not leak into those child shells.
           $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
           ./scripts/verify.ps1 -Desktop
+      - name: Keep development host for update download verification
+        if: hashFiles('scripts/test-update-discovery.mjs') != ''
+        run: |
+          $updateHost = Join-Path $env:RUNNER_TEMP 'kern-update-test-host'
+          New-Item -ItemType Directory -Force $updateHost | Out-Null
+          Copy-Item dist/kern.exe,dist/kern-cli.exe -Destination $updateHost
       - name: Build release executables
         run: ./scripts/build.ps1 -Version $env:KERN_VERSION
       - name: Prepare NSIS and package
@@ -167,6 +173,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release CLI regression failed' }
           node scripts/test-mcp.mjs --offline-only
           if ($LASTEXITCODE -ne 0) { throw 'Release MCP regression failed' }
+      - name: Verify update discovery with the packaged EXE and ZIP
+        if: hashFiles('scripts/test-update-discovery.mjs') != ''
+        run: |
+          $env:KERN_TEST_EXECUTABLE_DIR = Join-Path $env:RUNNER_TEMP 'kern-update-test-host'
+          try {
+            node scripts/test-update-discovery.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Update discovery verification failed' }
+          } finally { Remove-Item Env:KERN_TEST_EXECUTABLE_DIR }
+      - name: Verify installed updates and interrupted recovery
+        if: hashFiles('scripts/test-update-install.ps1') != ''
+        run: |
+          $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-update-install.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Installed update verification failed' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-${{ needs.source.outputs.tag }}

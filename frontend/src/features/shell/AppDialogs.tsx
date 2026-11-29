@@ -4,6 +4,7 @@ import { useAppStore } from '../../app/store'
 import { Dialog } from '../../ui/Dialog'
 import { Popover } from '../../ui/Popover'
 import { platform } from '../../platform'
+import { UpdateControls } from './UpdateControls'
 
 const PreviewMenu = import.meta.env.DEV && import.meta.env.VITE_PLATFORM !== 'wails' ? lazy(() => import('../../dev/PreviewMenu')) : null
 
@@ -24,6 +25,7 @@ export function AppDialogs() {
       <div className="popover-row"><span>全文搜索</span><kbd>Ctrl+Shift+F</kbd></div>
       <div className="popover-row"><span>预览 / 源码</span><kbd>Ctrl+/</kbd></div>
       <div className="popover-row"><span>关闭标签</span><kbd>Ctrl+W</kbd></div>
+      <UpdateControls />
     </Popover>
     <Dialog open={!!closing} onClose={s.cancelClose} title="保留这份文档的修改？" description="选择保存、不保存或取消关闭">
       <div className="dialog-body"><p><strong>{closing?.name}</strong> 中有尚未保存的修改。</p>{platform.kind === 'browser-preview' && <p>当前是浏览器预览。“保存”只会保留到本页内存，刷新页面会重置文档。</p>}{closing?.error && <p className="error-text" role="alert">{closing.error}</p>}{closing?.externalContent !== undefined && <p className="error-text">请先取消关闭并处理外部修改冲突。</p>}</div>

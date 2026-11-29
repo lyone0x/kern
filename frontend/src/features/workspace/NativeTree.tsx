@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
-import { ChevronRight, FileText, Folder, MoreHorizontal } from 'lucide-react'
+import { Check, ChevronRight, FileText, Folder, MoreHorizontal } from 'lucide-react'
 import { isDirty, useAppStore } from '../../app/store'
 import { platform } from '../../platform'
 import { appError, isInsideDirectory } from '../../platform/contract'
@@ -57,6 +57,7 @@ interface RowsProps {
 }
 function DirectoryRows({ path, editing, onEditDone, menu }: RowsProps) {
   const revision = useAppStore(s => s.treeRevision)
+  const visibilityChanging = useAppStore(s => s.visibilityChanging)
   const localRevision = useAppStore(s => s.treeChanges[path] ?? 0)
   const expanded = useAppStore(s => s.expandedDirs)
   const activeId = useAppStore(s => s.activeId)
@@ -68,10 +69,11 @@ function DirectoryRows({ path, editing, onEditDone, menu }: RowsProps) {
   useEffect(() => {
     let current = true
     setLoading(true); setError('')
+    if (visibilityChanging) { setEntries([]); return }
     void platform.listDir!(path).then(result => { if (current) setEntries(result) }).catch(failure => { if (current) setError(appError(failure).message) })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
-  }, [path, revision, localRevision, retry])
+  }, [path, revision, localRevision, retry, visibilityChanging])
   return <div className="tree-files" role="group">
     {editing && !editing.entry && editing.parent === path && <InlineName key={`${path}:${editing.isDir}`} editing={editing} onDone={onEditDone} />}
     {entries.map(entry => {
@@ -79,7 +81,7 @@ function DirectoryRows({ path, editing, onEditDone, menu }: RowsProps) {
       const open = expanded.includes(entry.path)
       return <div key={entry.path}>
         {editing?.entry?.path === entry.path ? <InlineName editing={editing} onDone={onEditDone} /> : <button
-          className={`file-row ${doc?.id === activeId ? 'selected' : ''}`} title={entry.path} data-tree-path={entry.path}
+          className={`file-row ${doc?.id === activeId ? 'selected' : ''} ${entry.hidden ? 'hidden-entry' : ''}`} title={entry.path} data-tree-path={entry.path}
           aria-expanded={entry.isDir ? open : undefined} onClick={() => entry.isDir ? useAppStore.getState().toggleFolder(entry.path) : void useAppStore.getState().openPath(entry.path)}
           onContextMenu={e => menu(e, entry)} onKeyDown={e => {
             if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menu(e, entry)
@@ -93,7 +95,7 @@ function DirectoryRows({ path, editing, onEditDone, menu }: RowsProps) {
     })}
     {error ? <div className="tree-operation-error" role="alert">{error}<button onClick={() => setRetry(r => r + 1)}>重试</button></div>
       : loading ? <span className="empty-directory" role="status">正在读取…</span>
-        : !entries.length && !editing && <span className="empty-directory">此目录暂无文档</span>}
+        : !entries.length && !editing && <span className="empty-directory">没有可显示的 Markdown</span>}
   </div>
 }
 
@@ -145,6 +147,10 @@ export function NativeTree() {
       <button className="popover-item" role="menuitem" onClick={() => startCreate(true)}>新建文件夹</button>
       {!menu?.rootId && <button className="popover-item" role="menuitem" onClick={() => { if (menu) setEditing({ parent: parentOf(menu.entry.path), entry: menu.entry, isDir: menu.entry.isDir }); setMenu(null) }}>重命名</button>}
       <button className="popover-item" role="menuitem" onClick={() => { if (menu) s.revealEntry(menu.entry.path); setMenu(null) }}>在资源管理器中显示</button>
+      {menu?.entry.isDir && <button className="popover-item" role="menuitemcheckbox" aria-checked={!!s.config?.showHidden} disabled={s.visibilityChanging}
+        onClick={() => { void s.setShowHidden(!s.config?.showHidden); setMenu(null) }}>
+        <span>显示隐藏项</span>{s.config?.showHidden && <Check size={14} />}
+      </button>}
       <div className="popover-separator" role="separator" />
       {menu?.rootId ? <button className="popover-item" role="menuitem" onClick={() => { s.removeDirectory(menu.rootId!); setMenu(null) }}>从工作区移除</button>
         : <button className="popover-item" role="menuitem" onClick={() => { setDeleting(menu?.entry ?? null); setDeleteError(''); setMenu(null) }}>移至回收站</button>}

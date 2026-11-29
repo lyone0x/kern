@@ -8,18 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/lyone0x/kern/internal/platform"
-	"github.com/lyone0x/kern/internal/workspace"
 )
 
 const Debounce = 200 * time.Millisecond
@@ -35,31 +35,48 @@ type TreeChange struct {
 	ChangedDirs []string `json:"changedDirs"`
 }
 type Callbacks struct {
-	File  func(FileChange)
-	Tree  func(TreeChange)
-	Error func(error)
+	File   func(FileChange)
+	Assets func([]string)
+	Tree   func(TreeChange)
+	Error  func(error)
 }
 type update struct {
 	ctx          context.Context
 	roots, files []string
 	setRoots     bool
+	showHidden   *bool
+	asset        *loadedAsset
 	done         chan error
 }
+type loadedAsset struct{ doc, path string }
 type ownWrite struct {
 	version string
 	until   time.Time
 }
 
 type Watcher struct {
-	fs        *fsnotify.Watcher
-	callbacks Callbacks
-	updates   chan update
-	ctx       context.Context
-	cancel    context.CancelFunc
-	done      chan struct{}
+	fs                *fsnotify.Watcher
+	callbacks         Callbacks
+	updates           chan update
+	ctx               context.Context
+	cancel            context.CancelFunc
+	done              chan struct{}
+	scans             chan scanRequest
+	scanned           chan scanResult
+	scanDone          chan struct{}
+	attributeEvents   chan string
+	attributeErrors   chan error
+	attributeOverflow atomic.Bool
 	// The fields below are owned by the run goroutine, except writes (writeMu).
+	showHidden  bool
+	generation  uint64
+	scanCancel  context.CancelFunc
+	waiters     []chan error
+	scanning    bool
+	attributes  map[string]*attributeWatch
 	roots       []string
 	files       map[string]string
+	assets      map[string]map[string]string
 	watched     map[string]string
 	pending     map[string]time.Time
 	reconcileAt time.Time
@@ -74,15 +91,32 @@ func New(callbacks Callbacks) (*Watcher, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &Watcher{fs: native, callbacks: callbacks, updates: make(chan update), ctx: ctx, cancel: cancel, done: make(chan struct{}), files: map[string]string{}, watched: map[string]string{}, pending: map[string]time.Time{}, writes: map[string]ownWrite{}}
+	w.assets = map[string]map[string]string{}
+	w.scans = make(chan scanRequest, 1)
+	w.scanned = make(chan scanResult, 1)
+	w.scanDone = make(chan struct{})
+	w.attributes = map[string]*attributeWatch{}
+	w.attributeEvents = make(chan string, 256)
+	w.attributeErrors = make(chan error, 16)
+	go w.discover()
 	go w.run()
 	return w, nil
 }
 func (w *Watcher) Close() error { w.cancel(); <-w.done; return nil }
+func (w *Watcher) SetShowHidden(ctx context.Context, show bool) error {
+	return w.configure(update{ctx: ctx, showHidden: &show, done: make(chan error, 1)})
+}
 func (w *Watcher) SetRoots(ctx context.Context, paths []string) error {
 	return w.configure(update{ctx: ctx, roots: append([]string{}, paths...), setRoots: true, done: make(chan error, 1)})
 }
 func (w *Watcher) SetFiles(ctx context.Context, paths []string) error {
 	return w.configure(update{ctx: ctx, files: append([]string{}, paths...), done: make(chan error, 1)})
+}
+
+// TrackAsset only receives paths verified by the asset service. It watches the
+// exact loaded image's parent even when discovery hides that directory.
+func (w *Watcher) TrackAsset(ctx context.Context, doc, path string) error {
+	return w.configure(update{ctx: ctx, asset: &loadedAsset{doc, path}, done: make(chan error, 1)})
 }
 func (w *Watcher) configure(u update) error {
 	select {
@@ -124,6 +158,13 @@ func (w *Watcher) run() {
 	defer w.cancel()
 	defer w.fs.Close()
 	defer func() {
+		w.cancel()
+		<-w.scanDone
+		for _, watch := range w.attributes {
+			watch.close()
+		}
+	}()
+	defer func() {
 		if failure := recover(); failure != nil {
 			slog.Error("file watcher stopped", "error", failure, "stack", string(debug.Stack()))
 		}
@@ -139,15 +180,74 @@ func (w *Watcher) run() {
 				u.done <- err
 				continue
 			}
-			if u.setRoots {
+			if u.asset != nil {
+				u.done <- w.trackAsset(*u.asset)
+				continue
+			}
+			changed := false
+			if u.showHidden != nil {
+				changed = w.showHidden != *u.showHidden
+				w.showHidden = *u.showHidden
+			} else if u.setRoots {
+				changed = !slices.Equal(w.roots, u.roots)
 				w.roots = u.roots
 			} else {
+				changed = len(w.files) != len(u.files)
+				for _, path := range u.files {
+					if w.files[platform.Key(path)] != path {
+						changed = true
+					}
+				}
 				w.files = map[string]string{}
 				for _, path := range u.files {
 					w.files[platform.Key(path)] = path
 				}
+				for doc := range w.assets {
+					if _, keep := w.files[doc]; !keep {
+						delete(w.assets, doc)
+						changed = true
+					}
+				}
 			}
-			u.done <- w.reconcile(u.ctx)
+			if changed {
+				w.scheduleScan(u.done)
+			} else if w.scanning {
+				w.waiters = append(w.waiters, u.done)
+			} else {
+				u.done <- nil
+			}
+		case scan := <-w.scanned:
+			if scan.generation != w.generation {
+				continue
+			}
+			w.scanning = false
+			// An image may have loaded while this directory scan was running.
+			for _, images := range w.assets {
+				for _, image := range images {
+					parent := nearestDirectory(filepath.Dir(image))
+					if parent != "" && len(scan.paths) < maxWatches {
+						scan.paths[platform.Key(parent)] = parent
+					}
+				}
+			}
+			err := errors.Join(scan.err, w.applyWatches(scan.paths))
+			w.report(err)
+			for _, done := range w.waiters {
+				done <- err
+			}
+			w.waiters = nil
+		case path := <-w.attributeEvents:
+			if w.relevant(path) {
+				now := time.Now()
+				if _, exists := w.pending[path]; !exists {
+					w.pending[path] = now.Add(Debounce)
+				}
+				if w.reconcileAt.IsZero() {
+					w.reconcileAt = now.Add(Debounce)
+				}
+			}
+		case err := <-w.attributeErrors:
+			w.report(err)
 		case event, ok := <-w.fs.Events:
 			if !ok {
 				return
@@ -183,7 +283,7 @@ func (w *Watcher) run() {
 					}
 				}
 			}
-			if (wasDirectory || isDirectory) && event.Op&(fsnotify.Create|fsnotify.Remove|fsnotify.Rename) != 0 && w.reconcileAt.IsZero() {
+			if (wasDirectory || isDirectory) && event.Op&(fsnotify.Create|fsnotify.Remove|fsnotify.Rename|fsnotify.Chmod) != 0 && w.reconcileAt.IsZero() {
 				w.reconcileAt = now.Add(Debounce)
 			}
 		case err, ok := <-w.fs.Errors:
@@ -191,9 +291,15 @@ func (w *Watcher) run() {
 				w.report(err)
 			}
 		case now := <-ticker.C:
+			if w.attributeOverflow.Swap(false) {
+				for _, root := range w.roots {
+					w.pending[root] = now
+				}
+				w.reconcileAt = now
+			}
 			if !w.reconcileAt.IsZero() && !now.Before(w.reconcileAt) {
 				w.reconcileAt = time.Time{}
-				w.report(w.reconcile(w.ctx))
+				w.scheduleScan(nil)
 			}
 			w.flush(now)
 		}
@@ -205,6 +311,13 @@ func (w *Watcher) report(err error) {
 	}
 }
 func (w *Watcher) relevant(path string) bool {
+	for _, images := range w.assets {
+		for _, image := range images {
+			if platform.Within(image, path) {
+				return true
+			}
+		}
+	}
 	if _, ok := w.files[platform.Key(path)]; ok {
 		return true
 	}
@@ -215,20 +328,7 @@ func (w *Watcher) relevant(path string) bool {
 		if !platform.Within(path, root) {
 			continue
 		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			continue
-		}
-		ignored := false
-		for _, part := range strings.Split(rel, string(filepath.Separator)) {
-			if workspace.IgnoredDir(part) {
-				ignored = true
-				break
-			}
-		}
-		if !ignored {
-			return true
-		}
+		return true // A newly hidden/deleted child must invalidate its visible parent too.
 	}
 	return false
 }
@@ -243,76 +343,6 @@ func nearestDirectory(path string) string {
 		}
 		path = parent
 	}
-}
-func (w *Watcher) reconcile(ctx context.Context) error {
-	wanted := map[string]string{}
-	add := func(path string) {
-		if path != "" {
-			wanted[platform.Key(path)] = path
-		}
-	}
-	var problems []error
-	for _, root := range w.roots {
-		add(nearestDirectory(filepath.Dir(root))) // observe removed/recreated roots
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := w.ctx.Err(); err != nil {
-				return err
-			}
-			if walkErr != nil {
-				if os.IsNotExist(walkErr) {
-					return nil
-				}
-				return walkErr
-			}
-			if entry.Type()&os.ModeSymlink != 0 {
-				if entry.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !entry.IsDir() {
-				return nil
-			}
-			if path != root && workspace.IgnoredDir(entry.Name()) {
-				return filepath.SkipDir
-			}
-			add(path)
-			return nil
-		})
-		if err != nil {
-			problems = append(problems, err)
-		}
-	}
-	for _, path := range w.files {
-		add(nearestDirectory(filepath.Dir(path)))
-	}
-	for key, path := range w.watched {
-		if _, keep := wanted[key]; !keep {
-			_ = w.fs.Remove(path)
-			delete(w.watched, key)
-		}
-	}
-	actual := map[string]bool{}
-	for _, path := range w.fs.WatchList() {
-		actual[platform.Key(path)] = true
-	}
-	for key, path := range wanted {
-		if actual[key] {
-			continue
-		}
-		if err := w.fs.Add(path); err != nil {
-			if !os.IsNotExist(err) {
-				problems = append(problems, err)
-			}
-			delete(w.watched, key)
-		} else {
-			w.watched[key] = path
-		}
-	}
-	return errors.Join(problems...)
 }
 func hashFile(path string) (string, error) {
 	file, err := os.Open(path)
@@ -335,6 +365,7 @@ func hashFile(path string) (string, error) {
 }
 func (w *Watcher) flush(now time.Time) {
 	trees := map[string]map[string]bool{}
+	assets := map[string]bool{}
 	for path, due := range w.pending {
 		if now.Before(due) {
 			continue
@@ -343,10 +374,18 @@ func (w *Watcher) flush(now time.Time) {
 		if !w.relevant(path) {
 			continue
 		}
+		for doc, images := range w.assets {
+			for _, image := range images {
+				if platform.Within(image, path) {
+					assets[doc] = true
+					break
+				}
+			}
+		}
 		_, opened := w.files[platform.Key(path)]
 		version := ""
 		var err error
-		if workspace.MarkdownFile(path) || opened {
+		if opened {
 			version, err = hashFile(path)
 		}
 		own := w.selfWritten(path, version, now)
@@ -379,6 +418,13 @@ func (w *Watcher) flush(now time.Time) {
 		if w.callbacks.Tree != nil {
 			w.callbacks.Tree(TreeChange{root, changed})
 		}
+	}
+	if len(assets) > 0 && w.callbacks.Assets != nil {
+		docs := make([]string, 0, len(assets))
+		for doc := range assets {
+			docs = append(docs, doc)
+		}
+		w.callbacks.Assets(docs)
 	}
 	// Expire registrations even during long idle periods.
 	w.selfWritten("", "", now)

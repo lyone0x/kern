@@ -4,5 +4,6 @@
 export {
     Human,
     Record,
-    State
+    State,
+    Task
 } from "./models.js";

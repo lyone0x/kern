@@ -16,7 +16,9 @@ type Config struct {
 	Theme             string   `json:"theme"`
 	Width             string   `json:"width"`
 	FontSize          int      `json:"fontSize"`
+	CheckUpdates      bool     `json:"checkUpdates"`
 	AutoSave          bool     `json:"autoSave"`
+	ShowHidden        bool     `json:"showHidden"`
 	AutoSaveDelay     int      `json:"autoSaveDelay"`
 	Roots             []string `json:"roots"`
 	AgentAllowedRoots []string `json:"agentAllowedRoots"`
@@ -72,7 +74,7 @@ func New(dir string) (*Store, error) {
 }
 func (s *Store) Dir() string { return s.dir }
 func DefaultConfig() Config {
-	return Config{Theme: "light", Width: "standard", FontSize: 15, AutoSave: true, AutoSaveDelay: 1500, Roots: []string{}, AgentAllowedRoots: []string{}, LargeFileBytes: 524288, LargeFileLines: 5000}
+	return Config{Theme: "light", Width: "standard", FontSize: 15, AutoSave: true, CheckUpdates: true, AutoSaveDelay: 1500, Roots: []string{}, AgentAllowedRoots: []string{}, LargeFileBytes: 524288, LargeFileLines: 5000}
 }
 func DefaultSession() Session {
 	return Session{Tabs: []string{}, CollapsedRoots: []string{}, LeftOpen: true, RightOpen: true, LeftWidth: 236, RightWidth: 210, Window: Window{Width: 1280, Height: 820}}

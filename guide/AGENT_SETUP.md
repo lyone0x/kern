@@ -7,7 +7,7 @@ Kern 当前支持 Windows 10/11 x64。先运行 EXE 安装器或解压便携 ZIP
 | 方式 | Agent 如何知道怎样用 | 适合的客户端 |
 | --- | --- | --- |
 | Agent Skill + CLI | 客户端发现技能名称与描述，任务需要时加载英文 `SKILL.md`，用 shell 调用 `kern-cli.exe` | Codex、Claude Code、Pi 等支持技能和本地命令的 Agent |
-| Stdio MCP | 客户端启动 `kern-cli.exe mcp`，发现 9 个工具、参数和服务使用指引 | 支持本地 Stdio MCP 的客户端，包括没有 shell 工具的客户端 |
+| Stdio MCP | 客户端启动 `kern-cli.exe mcp`，发现文档及任务工具、参数和服务使用指引 | 支持本地 Stdio MCP 的客户端，包括没有 shell 工具的客户端 |
 
 两种方式可以同时安装，权限和草稿保护相同。Skill 本身不包含程序，不会让任意聊天产品获得本地文件访问能力。MCP 也不需要另装 Kern 服务、API key 或监听网络端口。
 
@@ -21,11 +21,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-a
 
 `-Agent` 可换成 `claude` 或 `pi`。脚本自动使用同一发行包的 CLI 和技能，离线可安装。执行策略只对该次 PowerShell 生效，不改系统策略。
 
-**只下载了 exe，或希望从 GitHub 安装**：先安装 Kern，再下载脚本并执行。以下命令在 `v0.1.0` 源码 tag 推送后可用；升级时将两处版本替换为对应 tag。
+**希望从 GitHub 安装**：先安装已发布的 Kern，填写下方实际 CLI 路径，按程序版本读取对应源码 tag。未发布的候选包请使用上面的包内离线安装方式。
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/lyone0x/kern/v0.1.0/integrations/install-agent.ps1' -OutFile "$env:TEMP\kern-install-agent.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\kern-install-agent.ps1" -Agent codex -CliPath 'D:\Apps\Kern\kern-cli.exe' -Ref v0.1.0
+$kernCli = 'D:\Apps\Kern\kern-cli.exe'
+$kernVersion = (& $kernCli --version | ConvertFrom-Json).data.version
+if ($LASTEXITCODE -ne 0 -or !$kernVersion) { throw 'Cannot read Kern version' }
+$kernTag = "v$kernVersion"
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/lyone0x/kern/$kernTag/integrations/install-agent.ps1" -OutFile "$env:TEMP\kern-install-agent.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\kern-install-agent.ps1" -Agent codex -CliPath $kernCli -Ref $kernTag
 ```
 
 也可用 `curl.exe -fL URL -o 文件名` 下载同一个脚本。脚本需要保存为文件后运行；从独立脚本安装时会从指定 Git ref 下载两份技能正文。没有 `-Ref` 时默认 `main`；发行版推荐固定 tag。源码仓库或发行包中运行时优先使用本地配套技能。需要明确指定离线来源时加 `-SourceRoot 'D:\Kern source'`。
@@ -104,10 +108,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-a
 
 ## 检查是否接通
 
-1. 客户端应能看到 `workspace_info`、`list_files`、`search`、`doc_outline`、`doc_read`、`doc_create`、`doc_patch_section`、`doc_update_frontmatter`、`doc_open_in_ui` 共 9 个工具。
+1. 客户端应能发现文档工具 `workspace_info`、`list_files`、`search`、`doc_outline`、`doc_read`、`doc_create`、`doc_patch_section`、`doc_update_frontmatter`、`doc_open_in_ui`，以及任务工具 `task_create`、`task_rename`、`task_list`、`task_end`。
 2. 请求 Agent 调用 `workspace_info`。桌面运行时返回 `online`，正常关闭后返回 `offline`；桌面无需始终打开，只有界面定位需要它。
 3. 检查 `allowedRoots`，再选择其中一份笔记读大纲。空列表表示尚未授权，去 Kern 添加目录。安装 Skill/MCP 不会自动扩大授权。
-4. 修改前读取最新版本。`applied` 才表示写盘，`staged` 表示等待人类审阅。不要把客户端断连或取消当作“肯定没有修改”，先重读验证。
+4. Agent 为本次目标自动创建命名任务，相关调用携带同一 `task_id`，工作结束时调用 `task_end`。CLI 对应 `task create --name 名称`、后续调用的 `--task-id ID` 和 `task end --task-id ID`；旧调用省略 ID 时归入未分组操作。Kern 右上角空间入口显示实际调用活动，点击查看任务，原编辑现场保持。
+5. 修改前读取最新版本。`applied` 才表示写盘，`staged` 表示等待人类审阅，任务结束也不会自动接受建议。不要把客户端断连或取消当作“肯定没有修改”，先重读验证。
+6. 任务、写入暂停和待审阅建议会恢复。空间总览的“任务历史”可查看归档任务；归档只收起入口，不删除笔记。最近结束或归档的任务最多保留50项，活动与快照也有上限；有待处理建议的任务不会被静默淘汰。接受后仍需保存，异常退出前未保存的建议会重新等待审阅。恢复失败保留错误入口，可修复数据后“重试恢复”。
 
 如果桌面与 CLI 看到不同笔记，先核对是否用了不同安装目录或便携 `data/`，并排除测试用环境变量；不要通过复制配置绕过保护。使用便携版后移动整个目录，需要重新安装技能（`-Force`）并更新 MCP 的绝对路径。
 

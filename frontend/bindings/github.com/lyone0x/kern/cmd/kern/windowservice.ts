@@ -41,6 +41,10 @@ export function PickSaveFile(name: string): $CancellablePromise<string> {
     return $Call.ByID(1865057735, name);
 }
 
+export function Ready(): $CancellablePromise<void> {
+    return $Call.ByID(2403885160);
+}
+
 export function ToggleMaximize(): $CancellablePromise<void> {
     return $Call.ByID(3752375843);
 }
