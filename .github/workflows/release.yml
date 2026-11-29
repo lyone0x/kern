@@ -67,7 +67,7 @@ jobs:
       # Verification fixes must also apply when recovering an existing tag.
       # Fetch only test files at the immutable commit that supplied this workflow;
       # never copy them over the tagged application/build/package source.
-      - name: Check out native installer verification tools
+      - name: Check out release verification tools
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.workflow_sha }}
@@ -75,6 +75,15 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /scripts/verify.ps1
+            /scripts/test-hidden-items.mjs
+            /scripts/search-results.test.mjs
+            /scripts/update-confirmation.test.mjs
+            /scripts/test-update-install.ps1
+            /scripts/test-update-install.mjs
+            /scripts/test-support/search-results.mjs
+            /scripts/test-support/desktop-actions.mjs
+            /scripts/test-support/update-confirmation.mjs
             /scripts/test-installer.ps1
             /scripts/test-installer-controls.ps1
             /scripts/test-shortcuts.ps1
@@ -133,7 +142,14 @@ jobs:
           # Node checks start Windows PowerShell 5.1; Core's Archive module can
           # require newer .NET APIs and must not leak into those child shells.
           $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
-          ./scripts/verify.ps1 -Desktop
+          if (Test-Path scripts/test-hidden-items.mjs) {
+            # The fixed verifier reads tagged product/tests, substituting only
+            # its own hidden-item observer. No application source is overlaid.
+            ./.release-verification/scripts/verify.ps1 -SourceRoot $env:GITHUB_WORKSPACE -Desktop
+          } else {
+            # Older tags predate hidden-item discovery and its test dependencies.
+            ./scripts/verify.ps1 -Desktop
+          }
       - name: Keep development host for update download verification
         if: hashFiles('scripts/test-update-discovery.mjs') != ''
         run: |
@@ -185,7 +201,7 @@ jobs:
         if: hashFiles('scripts/test-update-install.ps1') != ''
         run: |
           $env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-update-install.ps1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .release-verification/scripts/test-update-install.ps1 -SourceRoot $env:GITHUB_WORKSPACE
           if ($LASTEXITCODE -ne 0) { throw 'Installed update verification failed' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -4,10 +4,12 @@ import path from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
-import { fileURLToPath } from 'node:url'
-import { desktop } from './test-support/desktop.mjs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { settledSearchResults } from './test-support/search-results.mjs'
 
-const attributes = fileURLToPath(new URL('./test-support/hidden-attributes.ps1', import.meta.url))
+const sourceRoot = path.resolve(process.env.KERN_TEST_SOURCE_ROOT ?? fileURLToPath(new URL('../', import.meta.url)))
+const { desktop } = await import(pathToFileURL(path.join(sourceRoot, 'scripts/test-support/desktop.mjs')).href)
+const attributes = path.join(sourceRoot, 'scripts/test-support/hidden-attributes.ps1')
 const hide = (name, hidden = true) => execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', attributes, '-Path', name, '-Action', hidden ? 'hide' : 'show'], { windowsHide: true })
 const config = {}
 const marker = 'discovery-needle'
@@ -70,9 +72,7 @@ await desktop(9267, async ({ c: original, dir, notes, data, note, cli, delay, re
     await c.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     await c.evaluate(value => { const input = document.querySelector('input[role="combobox"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })) }, text)
     await c.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    await c.wait(value => document.querySelector('input[role="combobox"]')?.value === value && document.querySelector('.search-results')?.getAttribute('aria-busy') === 'false', text)
-    const result = await c.evaluate(() => [...document.querySelectorAll('.search-result')].map(e => e.title))
-    assert(!(await c.evaluate(() => document.querySelector('.search-message')?.textContent ?? '')).includes('失败'))
+    const result = await settledSearchResults(c, text)
     console.log('Search', full ? 'content' : 'filename', text, result)
     await c.key('Escape', 'Escape', 27)
     return result
@@ -135,7 +135,7 @@ await desktop(9267, async ({ c: original, dir, notes, data, note, cli, delay, re
   c = await restart(); await waitRow('.folder')
   assert.deepEqual(portablePaths(await mcpInventory(path.join(dir, 'kern-cli.exe'))), portablePaths(cli(['files', 'list'])))
   assert.deepEqual(fs.readFileSync(note), before)
-  const screenshotDir = fileURLToPath(new URL('../frontend/test-results/', import.meta.url)); fs.mkdirSync(screenshotDir, { recursive: true })
+  const screenshotDir = path.join(sourceRoot, 'frontend/test-results'); fs.mkdirSync(screenshotDir, { recursive: true })
   await c.screenshot(path.join(screenshotDir, 'hidden03-light.png')); await c.click('[aria-label="切换深色"]'); await c.wait(() => document.documentElement.dataset.theme === 'dark'); await delay(120); await c.screenshot(path.join(screenshotDir, 'hidden03-dark.png'))
   await c.click('[aria-label="Notes 操作"]'); await c.screenshot(path.join(screenshotDir, 'hidden03-menu.png')); await c.key('Escape', 'Escape', 27)
   const online = portablePaths(cli(['files', 'list']))

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Prevent false release-verification failures when search indexing refreshes between completion and result checks or an editor file check temporarily defers an update; apply the corrected verification tools when recovering an existing tag without changing its application source.
+
 ## [0.3.1]
 
 ### Fixed

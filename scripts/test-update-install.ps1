@@ -1,17 +1,18 @@
 # Build two versions of the current updater, then exercise real isolated NSIS
 # installation and WebView2 restart. Neither fixture represents released 0.2.0,
 # which has no updater. Only IPC/registration/shell destinations are isolated.
-param([string]$Nsis=$env:KERN_NSIS)
+param([string]$Nsis=$env:KERN_NSIS, [string]$SourceRoot)
 $ErrorActionPreference='Stop'
-$root=Split-Path -Parent $PSScriptRoot
+$root=if($SourceRoot){(Resolve-Path -LiteralPath $SourceRoot).Path}else{Split-Path -Parent $PSScriptRoot}
 $scope=[guid]::NewGuid().ToString('N').Substring(0,8)
 $work=Join-Path ([IO.Path]::GetTempPath()) ('kern-update-install-'+$scope)
 $report=Join-Path $root ('frontend/test-results/update-install-'+$scope)
-$oldVersion=$env:KERN_VERSION;$oldCGO=$env:CGO_ENABLED
+$oldVersion=$env:KERN_VERSION;$oldCGO=$env:CGO_ENABLED;$oldTestSource=$env:KERN_TEST_SOURCE_ROOT
 function Run([string]$Program,[string[]]$Arguments){& $Program @Arguments;if($LASTEXITCODE -ne 0){throw "$Program failed $LASTEXITCODE"}}
 Push-Location $root
 try{
  $env:CGO_ENABLED='0'
+ $env:KERN_TEST_SOURCE_ROOT=$root
  $null=New-Item -ItemType Directory -Force $work,$report
  if(!$Nsis){$Nsis=(Get-Command makensis.exe -ErrorAction Stop).Source}
  $source=Join-Path $root 'internal/ipc/pipe_windows.go';$patched=Join-Path $work 'pipe_windows.go'
@@ -43,8 +44,8 @@ try{
  Run powershell.exe @('-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/build-installer.ps1','-Payload',$payload,'-Output',$fixtures.crashPackage,'-Version',$fixtures.versions[1],'-Nsis',$Nsis,'-TestScope',$scope,'-TestShellRoot',$fixtures.shell)
  $descriptor=Join-Path $report 'fixtures.json'
  [IO.File]::WriteAllText($descriptor,($fixtures|ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding($false)))
- Run node @('scripts/test-update-install.mjs',$descriptor)
+ Run node @((Join-Path $PSScriptRoot 'test-update-install.mjs'),$descriptor)
 }finally{
- $env:KERN_VERSION=$oldVersion;$env:CGO_ENABLED=$oldCGO
+ $env:KERN_VERSION=$oldVersion;$env:CGO_ENABLED=$oldCGO;$env:KERN_TEST_SOURCE_ROOT=$oldTestSource
  Pop-Location
 }

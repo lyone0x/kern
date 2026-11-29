@@ -4,11 +4,15 @@ import path from 'node:path'
 import http from 'node:http'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { mcpClient } from './test-support/mcp-client.mjs'
+import { clickControl } from './test-support/desktop-actions.mjs'
+import { requestUpdateConfirmation } from './test-support/update-confirmation.mjs'
 
-const { connect } = createRequire(import.meta.url)('./test-support/desktop-cdp.cjs')
+const sourceRoot = path.resolve(process.env.KERN_TEST_SOURCE_ROOT ?? fileURLToPath(new URL('../', import.meta.url)))
+const { mcpClient } = await import(pathToFileURL(path.join(sourceRoot, 'scripts/test-support/mcp-client.mjs')).href)
+const { connect } = createRequire(import.meta.url)(path.join(sourceRoot, 'scripts/test-support/desktop-cdp.cjs'))
 const fixture = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
 const { work, app, shell, report, scope, versions, packages } = fixture
 assert(/^[a-f\d]{8}$/.test(scope) && path.basename(work) === `kern-update-install-${scope}`)
@@ -83,11 +87,24 @@ try {
       if (code) { assert.equal(parsed.ok, false, result.stdout); assert.equal(parsed.error.code, code); return parsed.error }
       assert.equal(result.status, 0, result.stdout + result.stderr); assert.equal(parsed.ok, true); return parsed.data
     }
-    const button = async label => {
-      await c.wait(label => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === label && !b.disabled), label)
-      await c.evaluate(label => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === label && !b.disabled).click(), label)
-    }
-    const about = async () => { if (!await c.evaluate(() => !!document.querySelector('.about-popover'))) await c.click('[data-popover-anchor="about"]') }
+    const button = label => clickControl(c, { text: label })
+    const about = async () => { if (!await c.evaluate(() => !!document.querySelector('.about-popover'))) await clickControl(c, { selector: '[data-popover-anchor="about"]' }) }
+    const confirmUpdate = () => requestUpdateConfirmation(c, {
+      request: async () => {
+        // A new request must observe its own response, not a toast from the
+        // preceding intentional checksum/CLI/read-only failure.
+        if (await c.evaluate(() => !!document.querySelector('.toast'))) {
+          await clickControl(c, { selector: '[aria-label="关闭提示"]' })
+          await c.wait(() => !document.querySelector('.toast'))
+        }
+        await about(); await button('重启并更新')
+      },
+      assertPreserved: async () => {
+        assert.equal(proc.exitCode, null, 'A deferred update must keep the editor running')
+        assert.equal(hash(note), originalNote, 'A deferred update must not save the draft')
+        assert((await c.evaluate(() => document.querySelector('.source-editor').textContent)).includes('saved upgrade draft'))
+      },
+    })
     const jobs = () => fs.readdirSync(path.join(data, 'updates')).filter(x => x.startsWith('install-')).map(x => ({ work: path.join(data, 'updates', x), ...JSON.parse(fs.readFileSync(path.join(data, 'updates', x, 'job.json'), 'utf8')) }))
     let task, proposal
     if (scenario === 'success') {
@@ -118,7 +135,7 @@ try {
       fs.writeFileSync(file, altered); assert.equal(fs.statSync(file).size, valid.length)
       await button('重启并更新'); await c.wait(() => document.querySelector('[data-update-state]')?.dataset.updateState === 'error'); assert.equal(proc.exitCode, null)
       fs.writeFileSync(file, valid); await button('下载安装包'); await c.wait(() => document.querySelector('[data-update-state]')?.dataset.updateState === 'ready')
-      await button('重启并更新'); await c.wait(() => !!document.querySelector('.dialog-actions'))
+      await confirmUpdate()
       cli(['doc', 'create', '--path', path.join(notes, 'must-not-exist.md')], 'UPDATE_BUSY')
       const busyMcp = spawnSync(path.join(app, 'kern-cli.exe'), ['mcp'], { env, encoding: 'utf8', windowsHide: true, timeout: 10000 })
       assert.equal(busyMcp.status, 2); assert.equal(busyMcp.stdout, ''); assert(busyMcp.stderr.trim())
@@ -126,10 +143,10 @@ try {
       assert((await c.evaluate(() => document.querySelector('.source-editor').textContent)).includes('saved upgrade draft'))
       // A real read-only destination must stop the close/install flow.
       fs.chmodSync(note, 0o444)
-      await about(); await button('重启并更新'); await c.wait(() => !!document.querySelector('.dialog-actions')); await button('保存')
+      await confirmUpdate(); await button('保存')
       await c.wait(() => !!document.querySelector('.dialog-body [role="alert"]')); assert.equal(proc.exitCode, null); assert.equal(hash(note), originalNote)
       await button('取消'); fs.chmodSync(note, 0o644)
-      await about(); await button('重启并更新'); await c.wait(() => !!document.querySelector('.dialog-actions'))
+      await confirmUpdate()
       await c.screenshot(path.join(report, 'save-before-update.png')); await button('保存')
     } else await button('重启并更新')
     await until(() => proc.exitCode !== null, 'Original window did not exit'); assert.equal(proc.exitCode, 0)
@@ -209,6 +226,15 @@ try {
     assert(fs.existsSync(note)); assert(!fs.existsSync(path.join(app, 'kern.exe')))
   }
   fs.writeFileSync(path.join(report, 'results.json'), JSON.stringify(outcomes, null, 2)); ok = true
+} catch (error) {
+  if (c) {
+    try {
+      const state = await c.evaluate(() => ({ text: document.body.innerText, focus: document.activeElement?.outerHTML }))
+      fs.writeFileSync(path.join(report, 'failure.json'), JSON.stringify({ error: String(error), state }, null, 2))
+      await c.screenshot(path.join(report, 'failure.png'))
+    } catch { /* Preserve the original failure if the old window already exited. */ }
+  }
+  throw error
 } finally {
   if (client) await client.close().catch(() => {})
   if (lockSignal) fs.writeFileSync(lockSignal + '.release', 'go')
