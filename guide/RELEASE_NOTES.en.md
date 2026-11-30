@@ -6,7 +6,7 @@ Kern supports Windows 10/11 x64 and requires Microsoft Edge WebView2 Runtime. Th
 
 ## Included
 
-- Multiple workspace folders, tabs and session restore, editable preview/source modes, autosave and external-change protection. Crowded tabs shrink to icons; only the selected compact tab shows a close button, and full names remain available.
+- Multiple workspace folders, tabs and session restore, editable preview/source modes, manual saving with `Ctrl+S` and external-change protection. Closing a modified document prompts you to save. Crowded tabs shrink to icons; only the selected compact tab shows a close button, and full names remain available.
 - Foldable YAML/TOML properties with editable source text. Editing the body preserves untouched property formatting; invalid properties show a local message without locking the whole document into source mode.
 - Tables, tasks, math, Mermaid, image import and context-menu editing/insertion. New images go in `.assets/`; existing image locations stay unchanged. Select an image to view or copy its path.
 - A single “显示隐藏项” (Show hidden items) preference for the file tree, quick open and full-text search. Ordinary folders remain visible even when empty; explicitly opened documents remain searchable.
@@ -28,8 +28,8 @@ Follow [Agent setup](AGENT_SETUP.en.md) to install the Skill or connect MCP. The
 Kern 0.2.0 has no updater. Install the first version with update support manually; subsequent installed versions can use the following flow:
 
 1. Open the logo's About menu and select “检查更新” (Check for updates). Background stable-release checks run at most once every 24 hours by default and can be disabled there.
-2. Choose to download the offered package. Kern checks its source, size, SHA-256 and file type; a failed or canceled download can be retried. A normal source commit or prerelease is not offered as a stable update.
-3. For an installed copy, choose “重启并更新” (Restart and update). Resolve drafts or cancel to stay in the editor. Save errors and unresolved conflicts stop the update. Close clients using Kern's CLI/MCP session if prompted; Kern does not terminate them.
+2. When a new version is available, click the blue “↓ 更新” in the lower-right status bar to download it. A progress ring shows how much has arrived. Kern checks its source, size, SHA-256 and file type; a failed or canceled download can be retried. A normal source commit or prerelease is not offered as a stable update.
+3. Once an installed copy verifies its update, the status pill becomes a blue “重启” (Restart) button with a circular arrow. Click it to resolve drafts or cancel and stay in the editor. “重启并更新” in About uses the same flow. Save errors and unresolved conflicts stop the update. Close clients using Kern's CLI/MCP session if prompted; Kern does not terminate them.
 4. The new version reopens the saved document session. Task pauses and pending proposals survive; proposals are checked against the current disk version before acceptance. An incomplete installation preserves or restores the previous version.
 
 Portable copies download a ZIP for manual replacement. Close Kern and its CLI/MCP clients, keep your `data/` and notes, then replace the application files. Do not use the setup EXE to replace a portable installation. After either kind of upgrade, refresh an installed Agent Skill from the new distribution as described in the setup guide; personal Agent configuration is not rewritten automatically.

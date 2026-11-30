@@ -34,7 +34,7 @@ import '@milkdown/kit/prose/tables/style/tables.css'
 function collectHeadings(doc: ProseNode): Heading[] {
   const headings: Heading[] = []
   doc.descendants((node, position) => {
-    if (node.type.name === 'heading' && node.attrs.level <= 4)
+    if (node.type.name === 'heading')
       headings.push({ id: `rich-${position}`, level: node.attrs.level as number, text: node.textContent, position })
   })
   return headings
@@ -247,7 +247,7 @@ export default function RichEditor({ content, documentPath, onChange, onHeadings
           event.preventDefault()
           instance.current?.action(ctx => ctx.get(editorViewCtx).focus())
         }}>
-          {[0, 1, 2, 3, 4].map(level => <DropdownMenu.Item key={level} onSelect={() => {
+          {[0, 1, 2, 3, 4, 5, 6].map(level => <DropdownMenu.Item key={level} onSelect={() => {
             formatApplied.current = true
             format(level ? `heading${level}` as FormatCommand : 'paragraph')
           }}>{level ? `标题 ${level}` : '正文'}</DropdownMenu.Item>)}

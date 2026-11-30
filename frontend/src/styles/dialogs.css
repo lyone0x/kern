@@ -30,4 +30,16 @@
 .update-progress { appearance: none; display: block; width: calc(100% - 16px); height: 3px; margin: 0 8px 4px; border: 0; background: var(--border); }
 .update-progress::-webkit-progress-bar { background: var(--border); }
 .update-progress::-webkit-progress-value { background: var(--accent); }
-.status-update { color: var(--accent); flex-shrink: 0; }
+.status-update, .status-download {
+  --pill-bg: color-mix(in srgb, var(--accent-fill) 22%, var(--frame));
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 4px;
+  height: 20px; min-width: 56px; padding: 0 6px; border-radius: 6px;
+  color: var(--accent); background: var(--pill-bg); white-space: nowrap;
+}
+.statusbar .status-update:hover:not(:disabled) { --pill-bg: color-mix(in srgb, var(--accent-fill) 30%, var(--frame)); text-decoration: none; }
+.status-download-value { min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
+.status-download-meter { position: relative; display: inline-grid; place-items: center; }
+.status-download-meter circle:last-child { transition: stroke-dashoffset 100ms linear; }
+/* Keep the idle capsule to just ring + number; pointer and keyboard can cancel in place. */
+.status-download-cancel { position: absolute; inset: -2px; display: grid; place-items: center; border-radius: 4px; background: var(--pill-bg); opacity: 0; }
+.status-download-cancel:hover, .status-download-cancel:focus-visible { opacity: 1; }

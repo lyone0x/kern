@@ -44,6 +44,28 @@ describe('context menu commands use the owning editor', () => {
     await menu().run('undo'); expect(content()).toBe('alpha beta\n')
     await menu().run('redo'); expect(content()).toBe('**alpha** beta\n')
   })
+  it('indents only the current ordinary paragraph and round-trips it through Markdown', async () => {
+    const first = await rich('Before\n\n正文\n\nAfter\n')
+    first.view.dispatch(first.view.state.tr.setSelection(TextSelection.create(first.view.state.doc, 10)))
+    await first.menu().run('indentFirstLine')
+    const saved = first.content()
+    const second = await rich(saved)
+    expect(second.view.state.doc.child(1).textContent).toBe('\u3000\u3000正文')
+    expect(second.view.state.doc.child(1).type.name).toBe('paragraph')
+    second.view.dispatch(second.view.state.tr.setSelection(TextSelection.create(second.view.state.doc, 10)))
+    expect(second.menu().can('indentFirstLine')).toBe(false)
+    await second.menu().run('outdentFirstLine')
+    expect(second.content()).toBe('Before\n\n正文\n\nAfter\n')
+    await second.menu().run('undo'); expect(second.content()).toBe(saved)
+  })
+  it('does not mistake spaces after an inline image for a removable paragraph prefix', async () => {
+    const { view, menu } = await rich('![封面](image.png)\u3000\u3000正文\n')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 5)))
+    const original = view.state.doc
+    expect(menu().can('outdentFirstLine')).toBe(false)
+    await menu().run('outdentFirstLine')
+    expect(view.state.doc.eq(original)).toBe(true)
+  })
   it('never offers body formatting for code or document properties', async () => {
     for (const markdown of ['```js\nconst x = 1\n```\n', '---\ntitle: keep\n---\n\nbody\n']) {
       const { view, menu } = await rich(markdown)

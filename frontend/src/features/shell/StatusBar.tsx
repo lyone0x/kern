@@ -27,8 +27,6 @@ export function StatusBar() {
   const setWidth = useAppStore(s => s.setWidth)
   const fontSize = useAppStore(s => s.fontSize)
   const setFontSize = useAppStore(s => s.setFontSize)
-  const config = useAppStore(s => s.config)
-  const setAutoSave = useAppStore(s => s.setAutoSave)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const detached = doc?.path && !dirs.some(dir => isInsideDirectory(doc.path, dir.path))
   const {paused}=useAgent(s=>s.session); const observing=useSpace(s=>s.agent), selection=useSelection()
@@ -42,21 +40,20 @@ export function StatusBar() {
       <span className="status-separator">|</span><span className={doc?.saveState === 'error' ? 'error-text' : ''} role="status">{saveState}</span></>}
     </div>
     <div className="status-details">
-      <UpdateStatus />
       {!native && <span className="preview-label" title="数据仅在当前页面内存中；刷新会重置">界面预览</span>}
       {!observing && doc && <><span>{stats}</span><span className="status-separator">|</span><button className="status-mode" title="切换预览 / 源码 (Ctrl+/)" onClick={toggleMode}>{doc.mode === 'source' ? '源码' : '预览'}</button></>}
-      <button className="status-width" title="正文与保存设置" aria-label="正文与保存设置" data-popover-anchor="settings" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}>{width === 'standard' ? '标准' : width === 'wide' ? '宽屏' : '铺满'}</button>
+      <button className="status-width" title="正文设置" aria-label="正文设置" data-popover-anchor="settings" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}>{width === 'standard' ? '标准' : width === 'wide' ? '宽屏' : '铺满'}</button>
       <span className="status-encoding">UTF-8{doc?.bom ? ' BOM' : ''} · {doc?.newline ?? 'LF'}</span><span className="status-separator">|</span>
+      <UpdateStatus />
       <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '浅色' : '深色'}</button>
     </div>
   </footer>
-    <Popover open={settingsOpen} onClose={() => setSettingsOpen(false)} label="正文与保存设置" anchor='[data-popover-anchor="settings"]' align="end" role="menu">
+    <Popover open={settingsOpen} onClose={() => setSettingsOpen(false)} label="正文设置" anchor='[data-popover-anchor="settings"]' align="end" role="menu">
       {(['standard', 'wide', 'full'] as const).map((value, index) => <button className="popover-item" role="menuitem" key={value}
         onClick={() => { setWidth(value); setSettingsOpen(false) }}>{['标准宽度', '宽屏宽度', '铺满宽度'][index]}{width === value && <Check size={14} aria-label="已选择" />}</button>)}
       <div className="popover-separator" role="separator" />
       <div className="popover-row font-size-row"><span>正文字号</span><button type="button" role="menuitem" aria-label="减小正文字号" title="减小正文字号" disabled={fontSize <= 10} onClick={() => setFontSize(fontSize - 1)}>−</button><output>{fontSize} px</output><button type="button" role="menuitem" aria-label="增大正文字号" title="增大正文字号" disabled={fontSize >= 32} onClick={() => setFontSize(fontSize + 1)}>+</button></div>
       {native && <button className="popover-item" role="menuitem" onClick={()=>void pauseAgent()}>{paused?'恢复全部写入':'暂停全部写入'}</button>}
-      {native && config && <><div className="popover-separator" role="separator" /><button className="popover-item" role="menuitem" onClick={() => setAutoSave(!config.autoSave)}>{config.autoSave ? '关闭自动保存' : '开启自动保存'}{config.autoSave && <Check size={14} aria-label="已开启" />}</button></>}
     </Popover>
   </>
 }

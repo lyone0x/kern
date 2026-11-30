@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
 ### Fixed
 
 - Publish new GitHub release drafts using the ID returned at creation instead of relying on immediate visibility in release listings.

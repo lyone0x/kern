@@ -23,7 +23,7 @@
 | 工作区 | `workspace info [--task-id ID]` |
 | 列路径 | `files list [--root 绝对目录] [--subdir 相对子目录] [--depth N]`；深度 1 为当前层，0 为全部 |
 | 查找 | `search --query 词 --mode filename或content [--root 绝对目录] [--limit N]`；文件名最多 50 条，内容最多 500 条 |
-| 大纲与版本 | `doc outline --path 路径`；返回元数据、H1–H4 ID、行范围与磁盘版本 |
+| 大纲与版本 | `doc outline --path 路径`；返回元数据、H1–H6 ID、行范围与磁盘版本 |
 | 读正文 | `doc read --path 路径 [--section-id ID]`，或成对的 `--line-start N --line-end M`；1 起算且包含两端，不与章节选择同时使用 |
 | 创建 | `doc create --path 路径 --content 正文 [--frontmatter JSON对象]`；覆盖已有文件必须同时提供 `--overwrite --expected-version 版本` |
 | 修改章节 | `doc patch --path 路径 --section-id ID --op replace或append或insert_after --content Markdown --expected-version 版本` |

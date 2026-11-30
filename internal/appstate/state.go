@@ -17,9 +17,7 @@ type Config struct {
 	Width             string   `json:"width"`
 	FontSize          int      `json:"fontSize"`
 	CheckUpdates      bool     `json:"checkUpdates"`
-	AutoSave          bool     `json:"autoSave"`
 	ShowHidden        bool     `json:"showHidden"`
-	AutoSaveDelay     int      `json:"autoSaveDelay"`
 	Roots             []string `json:"roots"`
 	AgentAllowedRoots []string `json:"agentAllowedRoots"`
 	LargeFileBytes    int      `json:"largeFileBytes"`
@@ -74,7 +72,7 @@ func New(dir string) (*Store, error) {
 }
 func (s *Store) Dir() string { return s.dir }
 func DefaultConfig() Config {
-	return Config{Theme: "light", Width: "standard", FontSize: 15, AutoSave: true, CheckUpdates: true, AutoSaveDelay: 1500, Roots: []string{}, AgentAllowedRoots: []string{}, LargeFileBytes: 524288, LargeFileLines: 5000}
+	return Config{Theme: "light", Width: "standard", FontSize: 15, CheckUpdates: true, Roots: []string{}, AgentAllowedRoots: []string{}, LargeFileBytes: 524288, LargeFileLines: 5000}
 }
 func DefaultSession() Session {
 	return Session{Tabs: []string{}, CollapsedRoots: []string{}, LeftOpen: true, RightOpen: true, LeftWidth: 236, RightWidth: 210, Window: Window{Width: 1280, Height: 820}}
@@ -110,7 +108,7 @@ func (s *Store) read(name string, target any) error {
 	return nil
 }
 func validate(c Config) error {
-	if (c.Theme != "light" && c.Theme != "dark") || (c.Width != "standard" && c.Width != "wide" && c.Width != "full") || c.AutoSaveDelay < 200 || c.FontSize < 10 || c.FontSize > 32 {
+	if (c.Theme != "light" && c.Theme != "dark") || (c.Width != "standard" && c.Width != "wide" && c.Width != "full") || c.FontSize < 10 || c.FontSize > 32 {
 		return errs.New("CONFIG_ERROR", "设置值不在支持范围内。", nil)
 	}
 	return nil

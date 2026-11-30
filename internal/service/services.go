@@ -90,7 +90,6 @@ func (s *ConfigService) LoadConfig() (appstate.Config, error) { return s.State.L
 func (s *ConfigService) UpdateConfig(ctx context.Context, c appstate.Config) error {
 	_, err := s.State.ChangeConfig(ctx, func(current *appstate.Config) error {
 		current.Theme, current.Width, current.FontSize = c.Theme, c.Width, c.FontSize
-		current.AutoSave, current.AutoSaveDelay = c.AutoSave, c.AutoSaveDelay
 		return nil
 	})
 	return err

@@ -58,7 +58,13 @@ await desktop(9269, async ({ c: initial, dir, note, data, restart, delay }) => {
     assert.equal(await c.evaluate(() => [...document.querySelectorAll('.editor-context-menu button')].find(e => e.textContent.startsWith('撤销')).disabled), true)
     assert.equal(await c.evaluate(() => document.querySelector('.editor-context-menu button').getBoundingClientRect().height), 28)
     await screenshot('context05-light.png')
-    await item('文本格式'); await item('粗体'); await dismissed()
+    const hoverGroup = async label => {
+      const coords = await c.evaluate(label => {const el = [...document.querySelectorAll('.editor-context-menu [aria-haspopup=menu]')].find(b=>b.textContent === label); const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}},label)
+      await c.send('Input.dispatchMouseEvent',{type:'mouseMoved',...coords})
+      await c.wait(label => !!document.querySelector(`.editor-context-menu[aria-label="${label}"]`),label)
+      assert(await c.evaluate(()=>!!document.querySelector('.editor-context-menu[aria-label="编辑操作"]')))
+    }
+    await hoverGroup('段落'); await hoverGroup('文本格式'); await item('粗体'); await dismissed()
     await c.wait(() => document.querySelector('.ProseMirror strong')?.textContent === 'beta')
     assert.equal(await c.evaluate(() => getSelection().toString()), 'beta')
     await save(); assert(fs.readFileSync(note, 'utf8').includes('Alpha **beta** gamma'))
@@ -72,6 +78,12 @@ await desktop(9269, async ({ c: initial, dir, note, data, restart, delay }) => {
     await c.wait(() => document.querySelector('.ProseMirror ul')?.textContent.includes('Second paragraph'))
     await undo()
 
+    await select('Second paragraph'); await open(true); await item('增加首行缩进'); await dismissed(); await save()
+    assert(fs.readFileSync(note,'utf8').includes('　　Second paragraph'))
+    await c.key('/','Slash',191,2); await c.wait(()=>!!document.querySelector('.source-editor .cm-content'))
+    await c.key('/','Slash',191,2); await c.wait(()=>[...document.querySelectorAll('.ProseMirror p')].some(p=>p.textContent==='　　Second paragraph'))
+    await select('Second paragraph'); await open(true); await item('减少首行缩进'); await dismissed(); await save()
+    assert(!fs.readFileSync(note,'utf8').includes('　　Second paragraph'))
     // Copy/cut/paste through the OS clipboard, preserving Markdown formatting.
     await select('beta'); await open(true); await item('复制'); await dismissed()
     await delay(150)

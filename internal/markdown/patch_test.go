@@ -41,3 +41,20 @@ func TestAddFrontmatterAfterBOM(t *testing.T) {
 		t.Fatalf("%q %v", out, err)
 	}
 }
+
+func TestLevelSixPatchPreservesSibling(t *testing.T) {
+	raw := []byte("##### P\r\n###### 同名\r\nold\r\n```md\r\n###### ignored\r\n```\r\n###### 同名\r\nkeep\r\n")
+	idx, err := Parse(raw)
+	if err != nil || len(idx.Sections) != 3 {
+		t.Fatalf("outline: %+v %v", idx, err)
+	}
+	id := idx.Sections[2].ID
+	got, err := idx.ReadSection(id)
+	if err != nil || string(got) != "###### 同名\r\nkeep\r\n" {
+		t.Fatalf("read: %q %v", got, err)
+	}
+	result, err := PatchSection(raw, id, "replace", "changed")
+	if err != nil || !bytes.Equal(result, bytes.Replace(raw, []byte("keep"), []byte("changed"), 1)) {
+		t.Fatalf("patch: %q %v", result, err)
+	}
+}

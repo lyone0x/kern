@@ -38,10 +38,8 @@ export interface AppConfig {
   theme: Theme
   width: WidthMode
   fontSize: number
-  autoSave: boolean
   checkUpdates?: boolean
   showHidden: boolean
-  autoSaveDelay: number
   roots: string[]
   agentAllowedRoots: string[]
   largeFileBytes: number

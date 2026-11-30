@@ -59,7 +59,7 @@ export function App() {
       return
     }
     if (!card.current) return
-    const elements = [...card.current.querySelectorAll<HTMLElement>('.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4')]
+    const elements = [...card.current.querySelectorAll<HTMLElement>('.ProseMirror :is(h1,h2,h3,h4,h5,h6)')]
     const top = card.current.getBoundingClientRect().top + 110
     let index = 0
     for (let i = 0; i < elements.length; i++) if (elements[i].getBoundingClientRect().top < top) index = i

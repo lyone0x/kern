@@ -57,7 +57,7 @@ func PatchSection(raw []byte, id, op, content string) ([]byte, error) {
 				return nil, err
 			}
 			if len(insert.Sections) == 0 || insert.Sections[0].StartLine != 1 || insert.Sections[0].Level != s.Level+1 {
-				return nil, errs.New("INVALID_ARGUMENT", "insert_after 的内容必须以目标的下一级标题开始（最多 H4）。", nil)
+				return nil, errs.New("INVALID_ARGUMENT", "insert_after 的内容必须以目标的下一级标题开始（最多 H6）。", nil)
 			}
 			for _, child := range insert.Sections {
 				if child.Level <= s.Level {

@@ -38,6 +38,19 @@ func TestSectionIDsDoNotCollideWithSeparators(t *testing.T) {
 	}
 }
 
+func TestDeepSectionsExcludeTOMLProperties(t *testing.T) {
+	properties := "\ufeff+++\r\ntitle = 'Note'\r\n###### not a section\r\n+++\r\n"
+	raw := []byte(properties + "##### Real\r\n###### Child\r\nbody\r\n")
+	idx, err := Parse(raw)
+	if err != nil || len(idx.Sections) != 2 || idx.Sections[0].StartLine != 5 || idx.Sections[1].Title != "Child" {
+		t.Fatalf("unexpected outline: %+v, %v", idx, err)
+	}
+	patched, err := PatchSection(raw, idx.Sections[1].ID, "replace", "new")
+	if err != nil || string(patched) != properties+"##### Real\r\n###### Child\r\nnew\r\n" {
+		t.Fatalf("properties changed: %q, %v", patched, err)
+	}
+}
+
 func TestOpeningThematicBreakIsNotMetadata(t *testing.T) {
 	idx, err := Parse([]byte("---\n正文\n\n# 真实标题\n"))
 	if err != nil || len(idx.Sections) != 1 || idx.Frontmatter != nil {

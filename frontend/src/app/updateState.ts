@@ -27,9 +27,12 @@ export async function updateAction(action: 'check' | 'download' | 'cancel' | 're
     else { const result = await api[action](); if (result) receiveUpdate(result) }
   } catch (error) { useAppStore.getState().notify(appError(error).message) }
 }
+export function downloadPercent(state: UpdateState) {
+  return state.candidate?.size ? Math.max(0, Math.min(100, Math.floor(state.received / state.candidate.size * 100))) : 0
+}
 export function updateLabel(state: UpdateState) {
   if (state.status === 'checking') return '正在检查更新…'
-  if (state.status === 'downloading') return `正在下载 ${Math.min(100, Math.floor(state.received / (state.candidate?.size || 1) * 100))}%`
+  if (state.status === 'downloading') return `正在下载 ${downloadPercent(state)}%`
   if (state.status === 'ready') return `更新包已校验 · ${state.candidate?.version}`
   if (state.status === 'available') return `发现新版 ${state.candidate?.version}`
   if (state.status === 'current') return '已是最新稳定版'

@@ -11,19 +11,19 @@ import (
 	"strings"
 )
 
-// Offsets enclose only the YAML payload. No header => body starts after the BOM.
-func metadataBounds(raw []byte) (start, stop, body int, found bool) {
+// Offsets enclose only the payload. No complete header => body starts after the BOM.
+func metadataBounds(raw []byte, fence string) (start, stop, body int, found bool) {
 	text := bytes.TrimPrefix(raw, []byte("\ufeff"))
 	bom := len(raw) - len(text)
 	line, rest, ok := bytes.Cut(text, []byte{'\n'})
-	if !ok || string(bytes.TrimRight(line, "\r\t ")) != "---" {
+	if !ok || string(bytes.TrimRight(line, "\r\t ")) != fence {
 		return 0, 0, bom, false
 	}
 	start = len(raw) - len(rest)
 	for at := start; at < len(raw); {
 		line, rest, _ = bytes.Cut(raw[at:], []byte{'\n'})
 		next := len(raw) - len(rest)
-		if string(bytes.TrimRight(line, "\r\t ")) == "---" {
+		if string(bytes.TrimRight(line, "\r\t ")) == fence {
 			return start, at, next, true
 		}
 		at = next
@@ -36,7 +36,7 @@ func badMeta(msg string) error { return errs.New("INVALID_FRONTMATTER", msg, nil
 // parser and value semantics. Reject a representation if editing it would alter
 // another key (e.g. aliases to the edited value), instead of re-emitting the file.
 func UpdateFrontmatter(raw []byte, set map[string]json.RawMessage, unset []string) ([]byte, error) {
-	start, stop, bom, exists := metadataBounds(raw)
+	start, stop, bom, exists := metadataBounds(raw, "---")
 	header := raw[start:stop]
 	var doc yaml.Node
 	before := map[string]any{}

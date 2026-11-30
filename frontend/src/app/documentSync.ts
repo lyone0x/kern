@@ -1,11 +1,10 @@
 import { platform } from '../platform'
-import { awaitingReview, useAgent } from './agentState'
-import { appError, isInsideDirectory } from '../platform/contract'
-import { isDirty, useAppStore } from './store'
+import { appError } from '../platform/contract'
+import { useAppStore } from './store'
 
 const key = (path: string) => path.replaceAll('\\', '/').toLowerCase()
 
-/** Coordinates asynchronous disk events and per-document autosave, without owning editor text. */
+/** Coordinates asynchronous disk events, without owning editor text. */
 export function startDocumentSync() {
   let disposed = false
   let queued = false
@@ -13,7 +12,6 @@ export function startDocumentSync() {
   let listening = false
   let tracking = Promise.resolve()
   const pending = new Set<string>()
-  const timers = new Map<string, { fingerprint: string; timer: ReturnType<typeof setTimeout> }>()
   const offEvents: (() => void)[] = []
   const report = (error: unknown) => useAppStore.setState({ watchError: appError(error).message })
   const attach = (registration: Promise<() => void> | undefined) => {
@@ -24,7 +22,6 @@ export function startDocumentSync() {
     queued = true
     void Promise.resolve().then(() => { queued = false; if (!disposed) reconcile() })
   }
-  const cancel = (id: string) => { const timer = timers.get(id); if (timer) clearTimeout(timer.timer); timers.delete(id) }
   const reconcile = () => {
     const state = useAppStore.getState()
     if (state.startup !== 'ready' || !listening) return
@@ -44,26 +41,7 @@ export function startDocumentSync() {
       if (!doc.path || !pending.has(key(doc.path))) continue
       if (doc.saveState === 'saving' || doc.assetPending || state.fileOperation || state.closingWindow || state.composing) continue
       pending.delete(key(doc.path))
-      cancel(id)
       void state.refreshDocument(id)
-    }
-    const latest = useAppStore.getState()
-    for (const id of timers.keys()) if (!latest.tabs.includes(id)) cancel(id)
-    for (const id of latest.tabs) {
-      const doc = latest.documents[id]
-      const blocked = !latest.config?.autoSave || !doc.path || !isDirty(doc) || doc.readOnly
-        || doc.agentGuard || awaitingReview(doc.path) || doc.assetPending || doc.saveState !== 'idle' || doc.externalContent !== undefined || doc.externalChecking || doc.externalDeleted || doc.externalError
-        || latest.closingWindow || latest.closeRequest === id || latest.composing
-        || (latest.fileOperation && isInsideDirectory(doc.path, latest.fileOperation))
-      if (blocked) { cancel(id); continue }
-      const delay = latest.config?.autoSaveDelay ?? 1500
-      const fingerprint = `${doc.path}:${doc.revision}:${doc.version}:${delay}`
-      if (timers.get(id)?.fingerprint === fingerprint) continue
-      cancel(id)
-      timers.set(id, { fingerprint, timer: setTimeout(() => {
-        timers.delete(id)
-        if (!disposed) void useAppStore.getState().saveDocument(id, false, true)
-      }, delay) })
     }
   }
   const registrations = [
@@ -73,8 +51,7 @@ export function startDocumentSync() {
     attach(platform.onWatchError?.(message => useAppStore.setState({ watchError: message }))),
   ]
   void Promise.all(registrations).then(() => { listening = true; schedule() })
-  const offAgent = useAgent.subscribe(schedule)
   const unsubscribe = useAppStore.subscribe(schedule)
   schedule()
-  return () => { disposed = true; offAgent(); unsubscribe(); for (const off of offEvents) off(); for (const id of timers.keys()) cancel(id) }
+  return () => { disposed = true; unsubscribe(); for (const off of offEvents) off() }
 }

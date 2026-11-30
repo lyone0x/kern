@@ -10,9 +10,7 @@ export class Config {
     "width": string;
     "fontSize": number;
     "checkUpdates": boolean;
-    "autoSave": boolean;
     "showHidden": boolean;
-    "autoSaveDelay": number;
     "roots": string[];
     "agentAllowedRoots": string[];
     "largeFileBytes": number;
@@ -32,14 +30,8 @@ export class Config {
         if (!("checkUpdates" in $$source)) {
             this["checkUpdates"] = false;
         }
-        if (!("autoSave" in $$source)) {
-            this["autoSave"] = false;
-        }
         if (!("showHidden" in $$source)) {
             this["showHidden"] = false;
-        }
-        if (!("autoSaveDelay" in $$source)) {
-            this["autoSaveDelay"] = 0;
         }
         if (!("roots" in $$source)) {
             this["roots"] = [];
@@ -61,14 +53,14 @@ export class Config {
      * Creates a new Config instance from a string or object.
      */
     static createFrom($$source: any = {}): Config {
-        const $$createField7_0 = $$createType0;
-        const $$createField8_0 = $$createType0;
+        const $$createField5_0 = $$createType0;
+        const $$createField6_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("roots" in $$parsedSource) {
-            $$parsedSource["roots"] = $$createField7_0($$parsedSource["roots"]);
+            $$parsedSource["roots"] = $$createField5_0($$parsedSource["roots"]);
         }
         if ("agentAllowedRoots" in $$parsedSource) {
-            $$parsedSource["agentAllowedRoots"] = $$createField8_0($$parsedSource["agentAllowedRoots"]);
+            $$parsedSource["agentAllowedRoots"] = $$createField6_0($$parsedSource["agentAllowedRoots"]);
         }
         return new Config($$parsedSource as Partial<Config>);
     }

@@ -23,7 +23,7 @@
 - **All your folders, together.** Open multiple note folders and standalone files in one window. Notes stay plain Markdown, without hidden configuration folders.
 - **Preview and source.** Edit tables, tasks, code, math and diagrams directly in preview. Large documents open in a responsive source view.
 - **Agents without interruptions.** Let agents organize sections while you write. Drafts stay protected; review changes or roll them back in Agent space.
-- **A focused desktop.** Light and dark themes, autosave and external-change protection. Close the window to exit completely.
+- **A focused desktop.** Light and dark themes, manual saving and external-change protection. Close the window to exit completely.
 
 ## Working with agents
 

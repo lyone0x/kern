@@ -85,11 +85,15 @@ func sliceLines(raw []byte, starts []int, start, end int) ([]byte, error) {
 }
 func Parse(raw []byte) (*Outline, error) {
 	idx := &Outline{Sections: []Section{}, source: raw, starts: lineStarts(raw)}
-	start, stop, offset, hasMetadata := metadataBounds(raw)
+	start, stop, offset, hasMetadata := metadataBounds(raw, "---")
 	if hasMetadata {
 		if err := yaml.Unmarshal(raw[start:stop], &idx.Frontmatter); err != nil {
 			return nil, errs.New("INVALID_FRONTMATTER", "文档元数据不是有效的 YAML 映射。", err.Error())
 		}
+	} else {
+		// The structured metadata API is YAML-only. TOML is opaque here:
+		// skip its original bytes so comments never become writable sections.
+		_, _, offset, _ = metadataBounds(raw, "+++")
 	}
 	body := raw[offset:]
 	root := engine.Parser().Parse(text.NewReader(body))
@@ -97,7 +101,7 @@ func Parse(raw []byte) (*Outline, error) {
 	counts := map[string]int{}
 	_ = ast.Walk(root, func(n ast.Node, enter bool) (ast.WalkStatus, error) {
 		h, ok := n.(*ast.Heading)
-		if !enter || !ok || h.Level > 4 {
+		if !enter || !ok {
 			return ast.WalkContinue, nil
 		}
 		pos := 0

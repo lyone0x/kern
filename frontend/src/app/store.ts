@@ -5,7 +5,7 @@ import { platform } from '../platform'
 import { appError, isInsideDirectory } from '../platform/contract'
 import type { AppConfig, DocumentPayload, EditorMode, MountedDir, SavedSession, Theme, TreeEntry, WidthMode } from '../platform/contract'
 
-import { awaitingReview, useAgent } from './agentState'
+import { useAgent } from './agentState'
 
 export interface DocumentSession extends DocumentPayload {
   agentGuard?: string
@@ -77,7 +77,6 @@ interface AppState {
   setWidth(width: WidthMode): void
   setFontSize(size: number): void
   setPaneWidth(side: Side, width: number): void
-  setAutoSave(enabled: boolean): void
   refreshDocument(id: string): Promise<void>
   togglePane(side: 'left' | 'right'): void
   openOverlay(overlay: Overlay): void
@@ -88,7 +87,7 @@ interface AppState {
   newDocument(): void
   applyReviewedDraft(id: string, content: string): void
   editDocument(id: string, content: string): void
-  saveDocument(id: string, saveAs?: boolean, automatic?: boolean): Promise<boolean>
+  saveDocument(id: string, saveAs?: boolean): Promise<boolean>
   requestClose(id: string): void
   requestCloseTabs(ids: string[]): void
   closeDocument(id: string, discard?: boolean): void
@@ -187,7 +186,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     const width = paneWidth(side, value)
     set(side === 'left' ? { leftWidth: width } : { rightWidth: width }); if (!desktop) rememberReading(get())
   },
-  setAutoSave(enabled) { set(s => ({ config: s.config ? { ...s.config, autoSave: enabled } : null })) },
   async setShowHidden(show) {
     if (get().visibilityChanging || !get().config || !platform.setShowHidden) return
     set({ visibilityChanging: true })
@@ -292,13 +290,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         saveState: doc.saveState === 'saving' ? 'saving' : 'idle' } } }
     })
   },
-  async saveDocument(id, saveAs = false, automatic = false) {
+  async saveDocument(id, saveAs = false) {
     const doc = get().documents[id]
     if (!doc || doc.saveState === 'saving') return false
-    if (useAgent.getState().reviewing) { if (!automatic) get().notify('请等待当前建议审阅完成，再保存。'); return false }
-    if(doc.agentGuard || (automatic && awaitingReview(doc.path))) {if(!automatic)get().notify('正在核对文档状态，请稍后保存。');return false}
-    if (doc.assetPending) { if (!automatic) get().notify('图片正在导入，请稍后保存。'); return false }
-    if (automatic && (!get().config?.autoSave || !doc.path || !isDirty(doc) || doc.saveState !== 'idle' || doc.readOnly || get().composing || get().closingWindow || get().closeRequest === id)) return false
+    if (useAgent.getState().reviewing) { get().notify('请等待当前建议审阅完成，再保存。'); return false }
+    if (doc.agentGuard) { get().notify('正在核对文档状态，请稍后保存。'); return false }
+    if (doc.assetPending) { get().notify('图片正在导入，请稍后保存。'); return false }
     if (get().fileOperation && isInsideDirectory(doc.path, get().fileOperation!)) { get().notify('文件操作尚未完成，请稍后保存。'); return false }
     if (!saveAs && (doc.externalDeleted || doc.externalError || doc.externalChecking)) { get().notify('文件外部状态尚未确认，请重试读取或另存为。'); return false }
     if (doc.externalContent !== undefined && !saveAs) { get().notify('请先处理外部修改，再保存当前文档。'); return false }
@@ -325,7 +322,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         externalDocument: undefined, externalDeleted: false, externalError: undefined, externalChecking: false } },
         recentPaths: result.path ? [result.path, ...s.recentPaths.filter(path => pathKey(path) !== pathKey(result.path!))].slice(0, 50) : s.recentPaths,
         treeRevision: s.treeRevision + (result.path && result.path !== doc.path ? 1 : 0),
-        toast: automatic ? s.toast : desktop ? '已保存到磁盘。' : '已保留到预览内存；刷新页面会重置文档。' }) : s)
+        toast: desktop ? '已保存到磁盘。' : '已保留到预览内存；刷新页面会重置文档。' }) : s)
       return get().documents[id]?.content === snapshot
     } catch (error) {
       const failure = appError(error)

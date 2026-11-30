@@ -11,11 +11,13 @@
 .rich-editor .ProseMirror { outline: none; color: var(--text); font-size: var(--body-size, 15px); line-height: 1.8; overflow-wrap: break-word; min-height: 320px; }
 .rich-editor .ProseMirror > *:first-child { margin-top: 0; }
 .rich-editor .ProseMirror p { margin: 12px 0; }
-.rich-editor .ProseMirror h1, .rich-editor .ProseMirror h2, .rich-editor .ProseMirror h3, .rich-editor .ProseMirror h4 { font-weight: 650; letter-spacing: -.3px; scroll-margin-top: 28px; }
+.rich-editor .ProseMirror :is(h1,h2,h3,h4,h5,h6) { font-weight: 650; letter-spacing: -.3px; scroll-margin-top: 28px; }
 .rich-editor .ProseMirror h1 { font-size: 26px; line-height: 1.4; margin: 0 0 18px; }
 .rich-editor .ProseMirror h2 { font-size: 18.5px; line-height: 1.5; margin: 28px 0 12px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px; }
 .rich-editor .ProseMirror h3 { font-size: 15.5px; margin: 24px 0 10px; line-height: 1.6; }
 .rich-editor .ProseMirror h4 { font-size: 14.5px; margin: 20px 0 8px; line-height: 1.6; }
+.rich-editor .ProseMirror h5, .rich-editor .ProseMirror h6 { font-size: 14px; line-height: 1.6; margin: 16px 0 6px; }
+.rich-editor .ProseMirror h6 { color: var(--text-muted); }
 .rich-editor .ProseMirror a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rich-editor .ProseMirror strong { font-weight: 650; }
 .rich-editor .ProseMirror em { font-style: italic; }
@@ -122,3 +124,10 @@
 .kern-table:hover .kern-table-tools, .kern-table:focus-within .kern-table-tools { opacity: 1; }
 .kern-table-tools button { flex: none; height: 28px; font-size: 11px; padding: 0 5px; color: var(--text-muted); border-radius: 4px; }
 .kern-table-tools button:is(:hover,:focus-visible) { background: var(--hover); color: var(--text); }
+
+.editor-context-menu.menu-popup { max-height: var(--radix-popper-available-height); }
+.editor-context-menu .context-tools { display: flex; gap: 3px; margin: 2px 0; }
+.editor-context-menu .context-tool { position: relative; justify-content: center; flex: 1; min-width: 0; padding: 0; border: 1px solid var(--border-subtle); }
+.context-tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.editor-context-menu [data-disabled] { opacity: .45; cursor: default; }
+.editor-context-menu [aria-expanded=true] { background: var(--hover); }

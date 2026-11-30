@@ -29,7 +29,7 @@ export default function SourceEditor({ content, largeFile, onChange, onHeadings,
       const headings: Heading[] = []
       syntaxTree(state).iterate({ from: metadataEnd, enter(node) {
         if (node.to <= metadataEnd) return false
-        const match = /^(?:ATXHeading|SetextHeading)([1-4])$/.exec(node.name)
+        const match = /^(?:ATXHeading|SetextHeading)([1-6])$/.exec(node.name)
         if (!match) return
         let from = node.from
         let to = node.to

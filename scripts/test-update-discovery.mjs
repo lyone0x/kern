@@ -5,6 +5,8 @@ import http from 'node:http'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { setTimeout as delayFor } from 'node:timers/promises'
+import { clickControl } from './test-support/desktop-actions.mjs'
 import { desktop } from './test-support/desktop.mjs'
 
 const assets=fs.readdirSync('release')
@@ -18,7 +20,7 @@ const [major,minor,patch]=current.split(/[.-]/).slice(0,3).map(Number)
 assert([major,minor,patch].every(Number.isSafeInteger),'versioned executable required')
 const newer=`${major}.${minor+1}.0`,older='0.0.0'
 for(const kind of bundle.installed?['portable','installed']:['portable']){
- let scenario='current',checks=0,downloads=0
+ let scenario='current',checks=0,downloads=0,controlledStream
  const bytes=fs.readFileSync(path.join('release',bundle[kind])),digest='sha256:'+createHash('sha256').update(bytes).digest('hex')
  const name=`Kern-${newer}-windows-amd64-${kind==='installed'?'setup.exe':'portable.zip'}`
  const server=http.createServer((req,res)=>{
@@ -37,6 +39,20 @@ for(const kind of bundle.installed?['portable','installed']:['portable']){
   if(scenario==='truncated'){res.end(bytes.subarray(0,512));return}
   const body=Buffer.from(bytes);if(scenario==='hash')body[body.length-1]^=1
   res.setHeader('Content-Length',body.length)
+  if(scenario==='stepped'){
+   let offset=0
+   res.flushHeaders()
+   controlledStream={
+    async advance(percent){
+     const end=Math.ceil(body.length*percent/100)
+     await new Promise((resolve,reject)=>res.write(body.subarray(offset,end-1),e=>e?reject(e):resolve()))
+     // A final byte after the backend's 100ms reporting interval publishes the exact checkpoint.
+     await delayFor(250);res.write(body.subarray(end-1,end));offset=end
+    },
+    finish(){res.end(body.subarray(offset))},
+   }
+   res.on('close',()=>{controlledStream=undefined});return
+  }
   if(scenario!=='slow'){res.end(body);return}
   let offset=0;const timer=setInterval(()=>{if(offset>=body.length){clearInterval(timer);res.end();return}res.write(body.subarray(offset,offset+=32768))},20)
   res.on('close',()=>clearInterval(timer))
@@ -65,10 +81,41 @@ for(const kind of bundle.installed?['portable','installed']:['portable']){
    await delay(1100);await check('good')
    await download('truncated','error');await download('hash','error');await download('redirect','error')
    assert(!fs.existsSync(path.join(data,'updates',name)))
-   await download('slow','downloading');await c.wait(()=>Number(document.querySelector('progress').value)>0)
-   await button('取消下载','.about-popover');await state('cancelled')
+   await check('good');await download('slow','downloading');await c.key('Escape','Escape',27)
+   await c.click('.statusbar [aria-label="取消下载"]');await about();await state('cancelled')
    assert.deepEqual(fs.readdirSync(path.join(data,'updates')).filter(n=>n.endsWith('.part')),[])
-   await download('good','ready')
+   await c.key('Escape','Escape',27);await c.click('[aria-label="切换深色"]')
+   const captureStatus=async suffix=>{
+    if(kind!=='installed')return
+    const clip=await c.evaluate(()=>{const r=document.querySelector('.status-details').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:2}})
+    const shot=await c.send('Page.captureScreenshot',{format:'png',clip});fs.mkdirSync('frontend/test-results',{recursive:true});fs.writeFileSync(`frontend/test-results/update-status-${suffix}.png`,Buffer.from(shot.data,'base64'))
+   }
+   const beforeDownloads=downloads;scenario='stepped'
+   await clickControl(c,{selector:'.statusbar [aria-label="下载新版本"]'})
+   await c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:8,y:8})
+   for(let i=0;i<100&&!controlledStream;i++)await delay(50)
+   assert(controlledStream,'status-bar action did not start the download');const transfer=controlledStream
+   for(const percent of [12,38,67,93]){
+    await transfer.advance(percent)
+    await c.wait(value=>{const ring=document.querySelector('.statusbar [role=progressbar]');return ring?.getAttribute('aria-valuenow')===String(value)&&document.querySelector('.status-download')?.textContent.trim()===`${value}%`},percent)
+    assert.equal(await c.evaluate(()=>document.querySelector('.statusbar [role=progressbar] circle:last-child').getAttribute('stroke-dashoffset')),String(100-percent))
+    assert(!await c.evaluate(()=>!!document.querySelector('.statusbar [aria-label="重启并更新"]')))
+    if(percent===38)await captureStatus('38-percent')
+   }
+   assert.equal(downloads,beforeDownloads+1);assert(!await c.evaluate(()=>!!document.querySelector('.about-popover')))
+   transfer.finish();await c.wait(()=>!document.querySelector('.statusbar [role=progressbar]'))
+   if(kind==='installed'){
+    const readyButton='.statusbar [aria-label="重启并更新"]'
+    assert.equal(await c.evaluate(s=>document.querySelector(s)?.textContent.trim(),readyButton),'重启','verified installer must offer restart in the status bar')
+    assert(await c.evaluate(s=>!!document.querySelector(s+' svg'),readyButton));await captureStatus('restart')
+    // This unregistered fixture can discover an installer but MUST NOT install it.
+    // A real button click should enter guarded preparation, not About or an unconditional restart.
+    await clickControl(c,{selector:readyButton});await c.wait(()=>document.querySelector('.toast')?.textContent.includes('请在已安装的 Kern 中更新'))
+    assert(!await c.evaluate(()=>!!document.querySelector('.about-popover')))
+   }else{
+    assert(!await c.evaluate(()=>!!document.querySelector('.statusbar [aria-label="重启并更新"]')))
+   }
+   await c.click('[aria-label="切换浅色"]');await about();await state('ready')
    const saved=fs.readFileSync(path.join(data,'updates',name));assert.deepEqual(saved,bytes)
    assert.equal(fs.readFileSync(note,'utf8'),raw)
    assert((await c.evaluate(()=>document.querySelector('.source-editor').textContent)).includes('UPDATE_PRIVATE_DRAFT'))

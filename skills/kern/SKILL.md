@@ -27,7 +27,7 @@ The prefix is the resolved executable followed by `cli`. Append `--json`; output
 | Workspace | `workspace info [--task-id ID]` |
 | List | `files list [--root ABS_DIR] [--subdir REL_DIR] [--depth N]` — depth 1 is the current level; 0 is recursive |
 | Search | `search --query TEXT --mode filename|content [--root ABS_DIR] [--limit N]` — at most 50 filename or 500 content results |
-| Outline | `doc outline --path PATH` — frontmatter, H1–H4 IDs, line ranges, disk version |
+| Outline | `doc outline --path PATH` — frontmatter, H1–H6 IDs, line ranges, disk version |
 | Read | `doc read --path PATH [--section-id ID]` or paired `--line-start N --line-end M` (1-based, inclusive); do not combine section and line selectors |
 | Create | `doc create --path PATH --content MARKDOWN [--frontmatter JSON_OBJECT]` — replacing an existing file also requires `--overwrite --expected-version VERSION` |
 | Patch | `doc patch --path PATH --section-id ID --op replace|append|insert_after --content MARKDOWN --expected-version VERSION` |

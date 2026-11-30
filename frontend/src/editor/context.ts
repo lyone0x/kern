@@ -1,4 +1,4 @@
-export type FormatCommand = 'bold' | 'italic' | 'strike' | 'inlineCode' | 'paragraph' | 'heading1' | 'heading2' | 'heading3' | 'heading4' | 'quote' | 'bulletList' | 'orderedList'
+export type FormatCommand = 'indentFirstLine' | 'outdentFirstLine' | 'bold' | 'italic' | 'strike' | 'inlineCode' | 'paragraph' | 'heading1' | 'heading2' | 'heading3' | 'heading4' | 'heading5' | 'heading6' | 'quote' | 'bulletList' | 'orderedList'
 export type EditCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll' | FormatCommand
 export interface EditorContext {
   anchor: HTMLElement
