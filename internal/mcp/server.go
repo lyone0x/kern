@@ -1,5 +1,4 @@
-// Package mcp translates the public tools to argument vectors. It has no
-// filesystem authority and never decides whether it may run offline.
+// Package mcp exposes the public tools without owning filesystem authority.
 package mcp
 
 import (
@@ -36,15 +35,15 @@ type tool struct {
 var pathArg = req("path", "string")
 var version = req("expected_version", "string")
 var tools = withTaskArguments([]tool{
-	{"workspace_info", "workspace info", "Get the authorized roots and the current online/offline mode.", nil},
-	{"list_files", "files list", "List Markdown paths. Depth zero includes all levels.", []field{f("root", "string"), f("subdir", "string"), f("depth", "integer")}},
-	{"search", "search", "Search filenames or disk contents within authorized roots.", []field{req("query", "string"), choice("mode", false, "filename", "content"), f("root", "string"), f("limit", "integer")}},
-	{"doc_outline", "doc outline", "Read frontmatter, heading IDs, line ranges and the current disk version.", []field{pathArg}},
-	{"doc_read", "doc read", "Read disk text, optionally by section or inclusive line range. Never returns a private draft.", []field{pathArg, f("section_id", "string"), f("line_start", "integer"), f("line_end", "integer")}},
-	{"doc_create", "doc create", "Create a Markdown document. Replacing an existing file requires overwrite and its expected_version.", []field{pathArg, req("content", "string"), f("frontmatter", "object"), f("overwrite", "boolean"), f("expected_version", "string")}},
-	{"doc_patch_section", "doc patch", "Apply a versioned section change. A staged result is a proposal, not a disk write.", []field{pathArg, req("section_id", "string"), choice("op", true, "replace", "append", "insert_after"), req("content", "string"), version}},
-	{"doc_update_frontmatter", "doc frontmatter", "Set or remove top-level YAML keys without rewriting the body. Supply set and/or unset.", []field{pathArg, f("set", "object"), f("unset", "array"), version}},
-	{"doc_open_in_ui", "doc open", "Locate a document in the running desktop. Defaults to the Agent space; human space must be requested explicitly.", []field{pathArg, f("section_id", "string"), choice("space", false, "agent", "human")}},
+	{"workspace_info", "workspace info", "Get authorized workspace roots.", nil},
+	{"list_files", "files list", "List Markdown paths recursively unless depth is specified.", []field{f("root", "string"), f("subdir", "string"), f("depth", "integer")}},
+	{"search", "search", "Search authorized filenames or disk text.", []field{req("query", "string"), choice("mode", false, "filename", "content"), f("root", "string"), f("limit", "integer")}},
+	{"doc_outline", "doc outline", "Get frontmatter, heading IDs, line ranges and disk version.", []field{pathArg}},
+	{"doc_read", "doc read", "Read bounded disk text by section or inclusive line range.", []field{pathArg, f("section_id", "string"), f("line_start", "integer"), f("line_end", "integer")}},
+	{"doc_create", "doc create", "Create Markdown; overwrites require expected_version.", []field{pathArg, req("content", "string"), f("frontmatter", "object"), f("overwrite", "boolean"), f("expected_version", "string")}},
+	{"doc_patch_section", "doc patch", "Change a versioned section; staged means awaiting review.", []field{pathArg, req("section_id", "string"), choice("op", true, "replace", "append", "insert_after"), req("content", "string"), version}},
+	{"doc_update_frontmatter", "doc frontmatter", "Set/unset top-level YAML keys while preserving body bytes.", []field{pathArg, f("set", "object"), f("unset", "array"), version}},
+	{"doc_open_in_ui", "doc open", "Locate a document in Agent space unless human is requested.", []field{pathArg, f("section_id", "string"), choice("space", false, "agent", "human")}},
 })
 
 func withTaskArguments(items []tool) []tool {
@@ -52,10 +51,10 @@ func withTaskArguments(items []tool) []tool {
 		items[i].fields = append(items[i].fields, f("task_id", "string"))
 	}
 	return append(items,
-		tool{"task_create", "task create", "Create a named task for one goal. Reuse the returned ID across related calls.", []field{req("name", "string")}},
-		tool{"task_rename", "task rename", "Rename an existing task without changing its identity.", []field{req("task_id", "string"), req("name", "string")}},
-		tool{"task_end", "task end", "Signal that the Agent finished this goal. Pending human review remains pending.", []field{req("task_id", "string")}},
-		tool{"task_list", "task list", "List known tasks to recover an ID; no file authority is granted.", nil},
+		tool{"task_create", "task create", "Create a task; reuse its ID for related calls.", []field{req("name", "string")}},
+		tool{"task_rename", "task rename", "Rename a task.", []field{req("task_id", "string"), req("name", "string")}},
+		tool{"task_end", "task end", "End a task without resolving pending human review.", []field{req("task_id", "string")}},
+		tool{"task_list", "task list", "List known tasks.", nil},
 	)
 }
 
@@ -74,6 +73,15 @@ func (t tool) schema() any {
 		if f.required {
 			required = append(required, f.name)
 		}
+	}
+	if t.name == "doc_read" || t.name == "search" || t.name == "list_files" {
+		props["offset"] = map[string]any{"type": "integer", "minimum": 0}
+	}
+	if t.name == "doc_read" {
+		props["max_bytes"] = map[string]any{"type": "integer", "minimum": 64, "maximum": 65536}
+	}
+	if t.name == "list_files" {
+		props["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 500}
 	}
 	return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
 }
@@ -142,14 +150,10 @@ func result(value any, err error) (*sdk.CallToolResult, error) {
 	return &sdk.CallToolResult{IsError: err != nil, StructuredContent: json.RawMessage(b), Content: []sdk.Content{&sdk.TextContent{Text: string(b)}}}, nil
 }
 func New(dispatch Dispatch, version string) *sdk.Server {
-	s := sdk.NewServer(&sdk.Implementation{Name: "kern", Version: version}, &sdk.ServerOptions{Instructions: `Kern manages local Markdown notes on Windows. Start with workspace_info and stay within allowedRoots; if empty, ask the user to add a folder in Kern. For each goal, call task_create with a concise name, then include its task_id in all related reads, searches and writes across CLI or MCP calls. Reuse the ID for the same goal; task_rename changes its name and task_end explicitly marks your work finished. A staged proposal still needs human review after task_end. task_list helps recover an existing ID; calls without task_id remain compatible as ungrouped activity. Reads and search return disk content, never human drafts. Find the document, read doc_outline and the needed section, then use its exact section_id and fresh version as expected_version for a minimal edit. A mutation with status applied is committed; staged is only a proposal awaiting human review, and acceptance first merges into their draft. CONFLICT or SECTION_NOT_FOUND requires a fresh read; AGENT_PAUSED (global) or TASK_PAUSED (this task) requires the user to resume the applicable write control; reads/search continue. Keep the task ID rather than bypassing the pause with a new task. Tasks, pauses and proposals survive restarts; an interrupted task resumes only on explicit ID reuse, and recovery never replays a write. HISTORY_FULL, SNAPSHOTS_FULL, STAGING_FULL or TASKS_FULL requires handling pending proposals, ending finished tasks or user archival, not deleting state or changing IDs to bypass a limit. TASK_STATE_FAILED or STAGING_CORRUPT requires repair through Kern. After timeout, cancellation, disconnection or AUDIT_PENDING, check the disk version before retrying: cancellation cannot undo a committed write. Never bypass protection by writing files directly or switching configurations. Tools automatically route online/offline on every call. Ordinary calls preserve human focus and tabs; doc_open_in_ui defaults to Agent space, and human space requires an explicit user request. GUI_REQUIRED means the user must start Kern. Use the schemas from tools/list; results contain the same JSON envelope in structuredContent and content text.`})
+	s := sdk.NewServer(&sdk.Implementation{Name: "kern", Version: version}, &sdk.ServerOptions{Instructions: `Kern edits authorized Windows Markdown through the running desktop. Start with workspace_info and stay within allowedRoots. Create one task with task_create, reuse task_id on related calls, and finish with task_end. Reads return disk content, never human drafts. Read doc_outline and use its section_id and version as expected_version before writing. applied is a disk edit; staged awaits human review and saving. Paused tasks or writes require the user to resume them; never bypass limits by changing task IDs or writing files directly. On conflicts, reread. After timeout or cancellation verify disk state before retrying: cancellation cannot undo a committed write. doc_read defaults to 16 KiB; offset and next_offset are UTF-8 byte offsets within the selected text, keep the same section/line arguments and check version between pages. Lists default to 50 rows; use next_offset or narrow the query if source-truncated. Closing Kern stops access. doc_open_in_ui defaults to Agent space and preserves human focus unless human space is explicitly requested. Results use the same envelope in structuredContent and content text.`})
 	for _, t := range tools {
 		s.AddTool(&sdk.Tool{Name: t.name, Description: t.description, InputSchema: t.schema()}, func(ctx context.Context, q *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-			args, e := t.argv(q.Params.Arguments)
-			if e != nil {
-				return result(nil, errs.New("INVALID_ARGUMENT", "工具参数无效。", e.Error()))
-			}
-			v, e := dispatch(ctx, args)
+			v, e := callBounded(ctx, t, q.Params.Arguments, dispatch)
 			if errors.Is(ctx.Err(), context.Canceled) {
 				return result(nil, errs.New("CANCELLED", "请求已取消；已提交的修改不会自动撤回。", nil))
 			}
@@ -157,7 +161,4 @@ func New(dispatch Dispatch, version string) *sdk.Server {
 		})
 	}
 	return s
-}
-func Serve(ctx context.Context, dispatch Dispatch, version string) error {
-	return New(dispatch, version).Run(ctx, &sdk.StdioTransport{})
 }

@@ -11,6 +11,24 @@ const support = fileURLToPath(new URL('./test-support/', import.meta.url))
 await desktop(9269, async ({ c: initial, dir, note, data, restart, delay }) => {
   let c = initial
   const select = async (text, selector = '.ProseMirror') => {
+    if (selector === '.source-editor .cm-content') {
+      // CodeMirror owns its selection state; use real keyboard input instead
+      // of racing a DOM Range update against its selection observer.
+      const target = await c.evaluate(text => {
+        const editor = document.querySelector('.source-editor .cm-content'); editor.focus()
+        const lines = [...editor.querySelectorAll('.cm-line')].map(line => line.textContent)
+        const line = lines.findIndex(line => line.includes(text))
+        if (line < 0) throw Error('Selection text not found: ' + text)
+        return { line, column: lines[line].indexOf(text) }
+      }, text)
+      await c.key('Home', 'Home', 36, 2)
+      for (let i = 0; i < target.line; i++) await c.key('ArrowDown', 'ArrowDown', 40)
+      await c.key('Home', 'Home', 36)
+      for (let i = 0; i < target.column; i++) await c.key('ArrowRight', 'ArrowRight', 39)
+      for (const _ of text) await c.key('ArrowRight', 'ArrowRight', 39, 8)
+      await c.wait(text => getSelection().toString() === text, text)
+      return
+    }
     await c.evaluate(({ text, selector }) => {
       const editor = document.querySelector(selector); editor.focus()
       const start = editor.textContent.indexOf(text)

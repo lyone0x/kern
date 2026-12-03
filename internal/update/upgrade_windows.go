@@ -70,9 +70,6 @@ func (m *Manager) PrepareInstallation(ctx context.Context, exe, key string, debu
 			release()
 		}
 	}()
-	if e = platform.CheckExecutableAvailable(filepath.Join(dir, "kern-cli.exe")); e != nil {
-		return nil, e
-	}
 	previous, e := installedVersion(key)
 	if e != nil {
 		return nil, e
@@ -132,9 +129,6 @@ func (p *PreparedInstall) Cancel() {
 	_ = os.Remove(p.job.work)
 }
 func (p *PreparedInstall) Launch(ctx context.Context) error {
-	if e := platform.CheckExecutableAvailable(filepath.Join(p.job.Directory, "kern-cli.exe")); e != nil {
-		return e
-	}
 	command := exec.Command(filepath.Join(p.job.work, "helper.exe"), "--apply-update", filepath.Join(p.job.work, "job.json"))
 	command.SysProcAttr = &windowsSysProcAttr
 	if e := command.Start(); e != nil {
@@ -302,9 +296,6 @@ var installationDiskSpace = platform.AvailableDiskBytes
 func (j *InstallJob) apply(ctx context.Context) error {
 	if installationKind(filepath.Join(j.Directory, "kern.exe"), j.Registration) != "installed" {
 		return errs.New("UPDATE_INSTALLATION", "安装位置已改变，未更新。", nil)
-	}
-	if e := platform.CheckExecutableAvailable(filepath.Join(j.Directory, "kern-cli.exe")); e != nil {
-		return e
 	}
 	locked, e := platform.ReadLocked(j.Package)
 	if e != nil {

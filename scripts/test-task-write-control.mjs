@@ -5,7 +5,7 @@ import { desktop } from './test-support/desktop.mjs'
 import { mcpClient } from './test-support/mcp-client.mjs'
 
 await desktop(9270, async ({ c, cli, dir, notes, note, fresh, raw, button, delay }) => {
-  const client = await mcpClient(path.join(dir, 'kern-cli.exe'))
+  const client = await mcpClient(dir)
   const bindings = fs.readFileSync('frontend/bindings/github.com/lyone0x/kern/internal/service/agentservice.ts', 'utf8')
   const methodID = name => Number(bindings.match(new RegExp(`function ${name}[^]*?ByID\\((\\d+)`))[1])
   const taskA = cli(['task', 'create', '--name', '修订章节']), taskB = await client.tool('task_create', { name: '核对内容' })

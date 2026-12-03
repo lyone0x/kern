@@ -27,12 +27,12 @@
 
 ## Working with agents
 
-CLI and MCP access your authorized Markdown folders through the running desktop or work independently when it is closed.
+Agents on Windows, WSL and a local Linux VM use HTTP MCP to access authorized notes through the running Windows desktop.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="guide/assets/agent-flow-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="guide/assets/agent-flow-light.svg">
-  <img src="guide/assets/agent-flow-light.svg" width="100%" alt="Agents use CLI or MCP to reach local Markdown through the running desktop or the headless core">
+  <img src="guide/assets/agent-flow-light.svg" width="100%" alt="Agents reach authorized Markdown through HTTP MCP and the running Windows desktop">
 </picture>
 
 ## Quick start
@@ -41,31 +41,11 @@ CLI and MCP access your authorized Markdown folders through the running desktop 
 
 Download the Windows x64 installer or portable ZIP from [Releases](https://github.com/lyone0x/kern/releases), open `kern.exe`, and add your notes folder (Windows 10/11 with WebView2).
 
-### 2. CLI + Skill
+### 2. Connect an agent
 
-Run in PowerShell from the installed Kern directory, then reload your agent:
+Open the four-square space overview → Agent connection, enable MCP, select a Windows address reachable by your agent, and copy the configuration into its client. Use `127.0.0.1` on Windows; WSL NAT and VMs use a host address.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-agent.ps1 -Agent codex
-.\kern-cli.exe cli workspace info --json
-```
-
-### 3. Stdio MCP
-
-Alternatively, configure MCP with your CLI's absolute path:
-
-```json
-{
-  "mcpServers": {
-    "kern": {
-      "command": "D:\\Apps\\Kern\\kern-cli.exe",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-Client-specific steps are in the [Agent setup guide](guide/AGENT_SETUP.en.md).
+The [Agent setup guide](guide/AGENT_SETUP.en.md) covers configuration, WSL/VM networking and migration from v0.4.0 stdio entries.
 
 ---
 

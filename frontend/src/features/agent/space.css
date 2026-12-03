@@ -27,3 +27,10 @@
 @keyframes space-activity { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .space-entry.is-running::before { animation: none; } }
 @media (max-width: 900px) { .space-grid { padding: 16px; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+.mcp-settings { width: 350px; max-width: calc(100vw - 24px); }
+.mcp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 8px; }
+.mcp-row input[type="number"] { width: 88px; margin-left: auto; }
+.mcp-settings select { width: calc(100% - 16px); margin: 0 8px; height: 28px; }
+.mcp-settings input, .mcp-settings select { color: var(--text); background: var(--popup); border: 1px solid var(--border); border-radius: 4px; }
+.mcp-hint, .mcp-error { margin: 6px 8px; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.mcp-error { color: var(--error); }

@@ -1,6 +1,6 @@
 # Build two versions of the current updater, then exercise real isolated NSIS
 # installation and WebView2 restart. Neither fixture represents released 0.2.0,
-# which has no updater. Only IPC/registration/shell destinations are isolated.
+# which has no updater. Only single-instance/registration/shell destinations are isolated.
 param([string]$Nsis=$env:KERN_NSIS, [string]$SourceRoot)
 $ErrorActionPreference='Stop'
 $root=if($SourceRoot){(Resolve-Path -LiteralPath $SourceRoot).Path}else{Split-Path -Parent $PSScriptRoot}
@@ -15,21 +15,26 @@ try{
  $env:KERN_TEST_SOURCE_ROOT=$root
  $null=New-Item -ItemType Directory -Force $work,$report
  if(!$Nsis){$Nsis=(Get-Command makensis.exe -ErrorAction Stop).Source}
- $source=Join-Path $root 'internal/ipc/pipe_windows.go';$patched=Join-Path $work 'pipe_windows.go'
+ $source=Join-Path $root 'cmd/kern/main.go';$patched=Join-Path $work 'main.go'
  $body=[IO.File]::ReadAllText($source)
- if(!$body.Contains('kern-ipc-')){throw 'Review IPC test isolation'}
- [IO.File]::WriteAllText($patched,$body.Replace('kern-ipc-',"kern-ipc-update-$scope-"),(New-Object Text.UTF8Encoding($false)))
+ if(!$body.Contains('kern.desktop.')){throw 'Review desktop test isolation'}
+ [IO.File]::WriteAllText($patched,$body.Replace('kern.desktop.',"kern.desktop.update.$scope."),(New-Object Text.UTF8Encoding($false)))
  $overlay=Join-Path $work 'overlay.json';$replace=@{};$replace[$source]=$patched
  [IO.File]::WriteAllText($overlay,(@{Replace=$replace}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
- $fixtures=@{work=$work;report=$report;scope=$scope;app=(Join-Path $work 'Installed Kern');shell=(Join-Path $work 'shell');versions=@('0.3.0','0.3.1');packages=@()}
+ $fixtures=@{work=$work;report=$report;scope=$scope;app=(Join-Path $work 'Installed Kern');shell=(Join-Path $work 'shell');versions=@('0.4.0','0.5.0');packages=@()}
  foreach($version in $fixtures.versions){
   $env:KERN_VERSION=$version
   Run npm.cmd @('--prefix','frontend','run','build:desktop')
   $payload=Join-Path $work $version;$null=New-Item -ItemType Directory -Force $payload
   Run go @('build','-overlay',$overlay,'-ldflags',"-H=windowsgui -X github.com/lyone0x/kern/internal/buildinfo.Version=$version",'-o',"$payload/kern.exe",'./cmd/kern')
-  Run go @('build','-overlay',$overlay,'-ldflags',"-X github.com/lyone0x/kern/internal/buildinfo.Version=$version",'-o',"$payload/kern-cli.exe",'./cmd/kern-cli')
-  foreach($file in @('LICENSE','skills/kern/SKILL.md','skills/kern/SKILL.zn.md','integrations/install-agent.ps1','guide/AGENT_SETUP.md','guide/AGENT_SETUP.en.md','guide/RELEASE_NOTES.md','guide/RELEASE_NOTES.en.md')){
+  foreach($file in @('LICENSE','skills/kern/SKILL.md','skills/kern/SKILL.zn.md','guide/AGENT_SETUP.md','guide/AGENT_SETUP.en.md','guide/RELEASE_NOTES.md','guide/RELEASE_NOTES.en.md')){
    $dest=Join-Path $payload $file;$null=New-Item -ItemType Directory -Force (Split-Path -Parent $dest);Copy-Item -LiteralPath (Join-Path $root $file) -Destination $dest -Force
+  }
+  if($version -eq $fixtures.versions[0]) {
+    # Model old owned payload names, without reviving the retired CLI runtime.
+    [IO.File]::WriteAllText((Join-Path $payload 'kern-cli.exe'),'legacy CLI fixture')
+    $null=New-Item -ItemType Directory -Force (Join-Path $payload 'integrations')
+    [IO.File]::WriteAllText((Join-Path $payload 'integrations/install-agent.ps1'),'# legacy installer fixture')
   }
   $package=Join-Path $work "Kern-$version-windows-amd64-setup.exe"
   Run powershell.exe @('-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/build-installer.ps1','-Payload',$payload,'-Output',$package,'-Version',$version,'-Nsis',$Nsis,'-TestScope',$scope,'-TestShellRoot',$fixtures.shell)

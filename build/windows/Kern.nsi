@@ -267,7 +267,8 @@ FunctionEnd
 !macro CheckNotRunning PREFIX
 Function ${PREFIX}CheckNotRunning
   ; A loaded executable cannot be opened with write access and no sharing.
-  ; Do not terminate a human editor or MCP client to complete an installation.
+  ; Keep the legacy CLI check for safe upgrades from v0.4.0; it is no longer shipped.
+  ; Do not terminate a human editor or legacy client to complete an installation.
   ${ForEach} $4 0 1 + 1
     ${If} $4 == 0
       StrCpy $5 "$INSTDIR\kern.exe"

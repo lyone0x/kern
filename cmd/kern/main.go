@@ -19,13 +19,13 @@ import (
 	"github.com/lyone0x/kern/internal/appstate"
 	"github.com/lyone0x/kern/internal/assets"
 	"github.com/lyone0x/kern/internal/buildinfo"
-	"github.com/lyone0x/kern/internal/cli"
 	"github.com/lyone0x/kern/internal/document"
 	"github.com/lyone0x/kern/internal/errs"
-	"github.com/lyone0x/kern/internal/ipc"
+	"github.com/lyone0x/kern/internal/mcp"
 	"github.com/lyone0x/kern/internal/platform"
 	"github.com/lyone0x/kern/internal/search"
 	"github.com/lyone0x/kern/internal/service"
+	"github.com/lyone0x/kern/internal/toolcall"
 	"github.com/lyone0x/kern/internal/update"
 	"github.com/lyone0x/kern/internal/watcher"
 	"github.com/lyone0x/kern/internal/workspace"
@@ -78,24 +78,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	listener, err := ipc.ClaimDesktop(context.Background(), paths)
-	if err != nil || listener == nil {
+	identity, _, err := platform.UserIdentity()
+	if err != nil {
 		return err
-	} // second launch has already been delivered
-	defer func() {
-		if listener != nil {
-			_ = listener.Close()
-		}
-	}()
+	}
 	state, err := appstate.New(*dataDir)
 	if err != nil {
 		return err
 	}
-	releaseWriter, err := platform.AcquireWriterLease(state.Dir())
-	if err != nil {
-		return err
-	}
-	defer releaseWriter()
 	config, err := state.LoadConfig()
 	if err != nil {
 		return err
@@ -136,8 +126,14 @@ func run() error {
 	searchService := &service.SearchService{Search: searcher}
 	images := assets.New(func() ([]string, error) { current, err := state.LoadConfig(); return current.Roots, err })
 	agents := agent.NewSession(state.Dir())
-	runner := &cli.Runner{Store: state, Online: true, Agent: agents}
+	runner := &toolcall.Runner{Store: state, Agent: agents}
 	agentService := &service.AgentService{Runner: runner}
+	// Dispatch has a value receiver. Resolve it at call time so callbacks wired
+	// below (notably HumanOpen) are present when the HTTP listener starts.
+	mcpHTTP := mcp.NewHTTPServer(state, func(ctx context.Context, args []string) (any, error) {
+		return runner.Dispatch(ctx, args)
+	}, buildinfo.Version)
+	mcpService := &service.MCPService{HTTP: mcpHTTP}
 	updates := update.New(state, debugUpdateOptions(update.Options{Current: buildinfo.Version, Kind: update.InstallationKind(executable), Arch: runtime.GOARCH}, *debugPort))
 	defer updates.Close()
 	updateService := &service.UpdateService{Updates: updates}
@@ -153,13 +149,41 @@ func run() error {
 	updateService.CommitInstall = coordinator.Commit
 	windowService.confirmUpdate = func() error { return update.ConfirmInstallation(state.Dir(), *updateConfirm, buildinfo.Version) }
 	var allowClose atomic.Bool
+	openData, _ := json.Marshal(paths)
 	app = application.New(application.Options{
 		Name: "Kern", Description: "本地 Markdown 编辑器", Logger: logger,
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:       "kern.desktop." + identity,
+			AdditionalData: map[string]string{"openPaths": string(openData)},
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				var names []string
+				if json.Unmarshal([]byte(data.AdditionalData["openPaths"]), &names) != nil {
+					return
+				}
+				checked, e := launchPaths(names, false)
+				if e != nil {
+					logger.Warn("invalid desktop open request")
+					return
+				}
+				if e = windowService.opens.enqueue(checked); e != nil {
+					logger.Warn("desktop open request refused", "error", e)
+					return
+				}
+				if app != nil {
+					app.Event.Emit("app:open_files", map[string]any{"paths": checked})
+				}
+			},
+		},
 		Assets:       application.AssetOptions{Handler: application.AssetFileServerFS(files), Middleware: images.Middleware},
-		Services:     []application.Service{application.NewService(docService), application.NewService(configService), application.NewService(windowService), application.NewService(workspaceService), application.NewService(searchService), application.NewService(agentService), application.NewService(updateService)},
+		Services:     []application.Service{application.NewService(docService), application.NewService(configService), application.NewService(windowService), application.NewService(workspaceService), application.NewService(searchService), application.NewService(agentService), application.NewService(updateService), application.NewService(mcpService)},
 		MarshalError: errs.Marshal,
 		Windows:      application.WindowsOptions{WebviewUserDataPath: filepath.Join(state.Dir(), "webview"), AdditionalBrowserArgs: debugBrowserArgs(*debugPort)},
 	})
+	releaseWriter, err := platform.AcquireWriterLease(state.Dir())
+	if err != nil {
+		return err
+	}
+	defer releaseWriter()
 	updates.Changed = func(state update.State) { app.Event.Emit("update:state", state) }
 	updates.Start()
 	fileWatcher, err := watcher.New(watcher.Callbacks{
@@ -315,8 +339,10 @@ func run() error {
 		app.Event.Emit("app:open_files", map[string]any{"paths": []string{path}})
 		return nil
 	}
-	server := ipc.Serve(listener, ipc.Handler{Dispatch: runner.Dispatch, Activate: windowService.activate})
-	listener = nil // server owns it; stop all dispatches before releasing the writer lease
-	defer server.Close()
+	// All editor probes and routes are wired before remote clients can connect.
+	if e := mcpHTTP.Start(context.Background()); e != nil {
+		logger.Warn("MCP listener unavailable", "error", e)
+	}
+	defer mcpHTTP.Close()
 	return app.Run()
 }

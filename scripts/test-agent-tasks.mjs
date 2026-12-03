@@ -13,7 +13,7 @@ await desktop(9269, async ({ c, cli, dir, data, notes, note, back, fresh, raw, b
       return response
     }
   })
-  const client = await mcpClient(path.join(dir, 'kern-cli.exe'))
+  let client = await mcpClient(dir)
   try {
     const list = (await client.request('tools/list', {}).promise).result.tools
     for (const name of ['task_create', 'task_rename', 'task_end', 'task_list']) assert(list.some(t => t.name === name))
@@ -48,7 +48,7 @@ await desktop(9269, async ({ c, cli, dir, data, notes, note, back, fresh, raw, b
     cli(['doc', 'read', '--path', note]) // old clients remain compatible
 
     // Hold a real write probe at the UI boundary so running/cancelled is observable.
-    // The CLI/MCP request, dispatcher, task membership and disk path remain real.
+    // The HTTP MCP request, dispatcher, task membership and disk path remain real.
     await overview(); await c.click(`[data-space-card="${second.id}"]`)
     await c.wait(() => !!document.querySelector('[data-task-status]'))
     const binding = fs.readFileSync('frontend/bindings/github.com/lyone0x/kern/internal/service/agentservice.ts', 'utf8')
@@ -106,23 +106,19 @@ await desktop(9269, async ({ c, cli, dir, data, notes, note, back, fresh, raw, b
     assert(history.some(r => r.taskId === second.id && r.status === 'cancelled'))
     assert.equal(new Set(history.map(r => r.id)).size, history.length)
     assert.deepEqual(await c.evaluate(() => window.taskRPCErrors), [], 'task status and inspection must remain readable while calls are running')
-    let offlineTask
-    c = await restart(async () => {
-      assert.equal(cli(['workspace', 'info']).mode, 'offline')
-      offlineTask = cli(['task', 'create', '--name', '无头整理'])
-      const read = await client.tool('doc_outline', { path: back, task_id: offlineTask.id })
-      await client.tool('doc_patch_section', { path: back, section_id: 'sec:Other#1', op: 'replace', content: 'offline task body', expected_version: read.version, task_id: offlineTask.id })
-      assert.equal(cli(['workspace', 'info']).mode, 'offline', 'task commands must not launch a GUI')
-      assert(fs.readFileSync(back, 'utf8').includes('offline task body'))
-      assert((await client.tool('task_list')).some(task => task.id === offlineTask.id))
-    })
-    await overview(); await c.wait(id => !!document.querySelector(`[data-space-card="${id}"]`), offlineTask.id)
-    assert((await c.evaluate(id => document.querySelector(`[data-space-card="${id}"]`).textContent, offlineTask.id)).includes('已中断'))
-    await c.click(`[data-space-card="${offlineTask.id}"]`); await c.wait(() => document.querySelector('.agent-snapshot')?.textContent.includes('offline task body'))
+    const restoredTask = cli(['task','create','--name','恢复整理'])
+    const read = await client.tool('doc_outline', { path: back, task_id: restoredTask.id })
+    await client.tool('doc_patch_section', { path: back, section_id:'sec:Other#1', op:'replace', content:'restored task body', expected_version:read.version, task_id:restoredTask.id })
+    await client.close()
+    c = await restart(async () => { await assert.rejects(mcpClient(dir)) })
+    client = await mcpClient(dir)
+    await overview(); await c.wait(id => !!document.querySelector(`[data-space-card="${id}"]`), restoredTask.id)
+    assert((await c.evaluate(id => document.querySelector(`[data-space-card="${id}"]`).textContent, restoredTask.id)).includes('已中断'))
+    await c.click(`[data-space-card="${restoredTask.id}"]`); await c.wait(() => document.querySelector('.agent-snapshot')?.textContent.includes('restored task body'))
     assert.equal(await c.evaluate(() => !!document.querySelector('.space-entry.is-running')), false)
-    await client.tool('doc_read', { path: back, task_id: offlineTask.id }); await c.wait(() => document.querySelector('[data-task-status]')?.textContent === '等待下一步')
-    await client.tool('task_end', { task_id: offlineTask.id }); await c.wait(() => document.querySelector('[data-task-status]')?.textContent === '已完成')
-    console.log('PASS task CLI/MCP: create/rename/end, grouped read/search/write, draft staged, no focus or task hijack, two actual concurrent calls/cancel/failure/next call, reduced motion, old clients, scope/version protection, audit ownership, offline CLI/MCP and restored interrupted task')
+    await client.tool('doc_read', { path: back, task_id: restoredTask.id }); await c.wait(() => document.querySelector('[data-task-status]')?.textContent === '等待下一步')
+    await client.tool('task_end', { task_id: restoredTask.id }); await c.wait(() => document.querySelector('[data-task-status]')?.textContent === '已完成')
+    console.log('PASS task HTTP MCP: create/rename/end, grouped read/search/write, draft staged, no focus or task hijack, two actual concurrent calls/cancel/failure/next call, reduced motion, old clients, scope/version protection, audit ownership, closed-window refusal and restored interrupted task')
   } finally {
     await c.evaluate(() => { if (window.taskOriginalFetch) window.fetch = window.taskOriginalFetch; for (const resolve of window.taskProbeEvents ?? []) resolve() }).catch(() => {})
     await client.close()

@@ -1,3 +1,4 @@
+import {mcpClient} from './test-support/mcp-client.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,30 +18,9 @@ const visible = ['build/build.md', 'dist/dist.MD', 'node_modules/modules.markdow
 const hidden = ['.secret.md', '.folder/dot-folder.md', 'private/windows-hidden.md', 'hidden-file.md']
 const portablePaths = items => items.map(f => f.path.replaceAll('\\', '/')).sort()
 
-async function mcpInventory(exe) {
-  const child = spawn(exe, ['mcp'], { windowsHide: true, stdio: 'pipe' }), exited = once(child, 'close')
-  let id = 0, stderr = ''; const pending = new Map()
-  child.stderr.on('data', x => { stderr += x })
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
-  lines.on('line', line => { const message = JSON.parse(line); pending.get(message.id)?.(message) })
-  const send = (method, params, notify = false) => {
-    if (notify) { child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n'); return }
-    const requestId = ++id
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('MCP timeout ' + stderr)), 15000)
-      pending.set(requestId, message => { clearTimeout(timer); pending.delete(requestId); resolve(message) })
-      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }) + '\n')
-    })
-  }
-  try {
-    const init = await send('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'discovery-test', version: '1' } })
-    assert(init.result); send('notifications/initialized', {}, true)
-    const response = await send('tools/call', { name: 'list_files', arguments: {} })
-    assert(!response.error && !response.result.isError, JSON.stringify(response))
-    const envelope = JSON.parse(response.result.content[0].text); assert(envelope.ok)
-    child.stdin.end(); const [code] = await exited; assert.equal(code, 0, stderr)
-    return envelope.data
-  } finally { lines.close(); if (child.exitCode === null) { child.kill(); await exited } }
+async function mcpInventory(dir) {
+ const client=await mcpClient(dir)
+ try { return (await client.tool('list_files', {limit:500})).items } finally { await client.close() }
 }
 
 await desktop(9267, async ({ c: original, dir, notes, data, note, cli, delay, restart }) => {
@@ -100,7 +80,7 @@ await desktop(9267, async ({ c: original, dir, notes, data, note, cli, delay, re
   }), true)
   assert.equal(await c.evaluate(() => !!document.querySelector('.kern-image img')?.naturalWidth || [...document.images].some(img => img.src.includes('fixture.svg') && img.naturalWidth > 0)), true, 'hidden asset must still render')
   assert.deepEqual(discovered().map(f => f.path).sort(), expected(true))
-  assert.deepEqual(portablePaths(await mcpInventory(path.join(dir, 'kern-cli.exe'))), portablePaths(cli(['files', 'list'])))
+  assert.deepEqual(portablePaths(await mcpInventory(dir)), portablePaths(cli(['files', 'list'])))
   assert.equal((await search(true, marker)).length, visible.length + hidden.length + 2)
   assert.equal((await search(false, 'windows-hidden')).length, 1)
 
@@ -133,16 +113,14 @@ await desktop(9267, async ({ c: original, dir, notes, data, note, cli, delay, re
   await toggle(true)
   // Restored preference and hidden-root children use identical discovery through the real MCP entry.
   c = await restart(); await waitRow('.folder')
-  assert.deepEqual(portablePaths(await mcpInventory(path.join(dir, 'kern-cli.exe'))), portablePaths(cli(['files', 'list'])))
+  assert.deepEqual(portablePaths(await mcpInventory(dir)), portablePaths(cli(['files', 'list'])))
   assert.deepEqual(fs.readFileSync(note), before)
   const screenshotDir = path.join(sourceRoot, 'frontend/test-results'); fs.mkdirSync(screenshotDir, { recursive: true })
   await c.screenshot(path.join(screenshotDir, 'hidden03-light.png')); await c.click('[aria-label="切换深色"]'); await c.wait(() => document.documentElement.dataset.theme === 'dark'); await delay(120); await c.screenshot(path.join(screenshotDir, 'hidden03-dark.png'))
   await c.click('[aria-label="Notes 操作"]'); await c.screenshot(path.join(screenshotDir, 'hidden03-menu.png')); await c.key('Escape', 'Escape', 27)
   const online = portablePaths(cli(['files', 'list']))
   c = await restart(async () => {
-    assert.equal(cli(['workspace', 'info']).mode, 'offline')
-    assert.deepEqual(portablePaths(cli(['files', 'list'])), online)
-    assert.deepEqual(portablePaths(await mcpInventory(path.join(dir, 'kern-cli.exe'))), online)
+    await assert.rejects(mcpClient(dir))
   })
   console.log('PASS hidden discovery desktop: ordinary/empty/asset folders, hidden roots and attributes, single keyboard menu, tree/quick/content parity, draft exception, closed recent filtering, external create/rename/delete, persistence and MCP list')
 }, {

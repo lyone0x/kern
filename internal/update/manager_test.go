@@ -210,7 +210,7 @@ func testZIP(t *testing.T) []byte {
 	t.Helper()
 	var buffer bytes.Buffer
 	writer := zip.NewWriter(&buffer)
-	for _, name := range []string{"kern.exe", "kern-cli.exe", "portable.flag"} {
+	for _, name := range []string{"kern.exe", "portable.flag"} {
 		entry, e := writer.Create(name)
 		if e != nil {
 			t.Fatal(e)

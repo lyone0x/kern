@@ -1,134 +1,70 @@
-# Use Kern with your agent
+# Connect an agent to Kern
 
 [English](AGENT_SETUP.en.md) | [简体中文](AGENT_SETUP.md)
 
-Install Kern on Windows 10/11 x64, open `kern.exe`, and add the note folders you want the agent to access. Keep `kern.exe` and `kern-cli.exe` together. The desktop interface currently uses Chinese; the Agent Skill, MCP tool descriptions, and this guide are available in English.
+Install Kern on Windows 10/11 x64. Agents on the same computer's Windows, WSL or Linux VM connect through HTTP MCP. Keep the Kern window open while using its tools.
 
-| Connection | How the agent learns to use Kern | Suitable clients |
-| --- | --- | --- |
-| Skill + CLI | The client discovers the skill, reads its instructions when needed, and runs `kern-cli.exe` through a shell | Codex, Claude Code, Pi, and other agents with local skills and shell access |
-| Stdio MCP | The client starts `kern-cli.exe mcp` and discovers document and task tools, their schemas, and usage instructions | Clients that support local Stdio MCP, including those without shell access |
+## Connect
 
-Either connection works on its own; you can also install both. They share workspace permissions, version checks, and draft protection. Installing a skill does not install Kern or authorize any note folders. MCP needs no API key, network listener, or separate Kern service.
+1. Open `kern.exe` and add the notes folder in the sidebar.
+2. Open the four-square space overview → **Agent 接入** (Agent connection), then enable **开启 MCP**.
+3. Select an address below, click **复制 MCP 配置** (Copy MCP configuration), paste it into your client's MCP settings and reconnect.
 
-## Install the Skill
-
-### From the portable ZIP or EXE installer
-
-Open PowerShell in the Kern installation directory and run:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-agent.ps1 -Agent codex
-```
-
-Replace `codex` with `claude` or `pi` as needed. The bundled script uses the adjacent CLI and skill files, so installation works offline. The execution-policy option applies only to that PowerShell process.
-
-### From GitHub
-
-Install a published version of Kern first. Set its actual CLI path below; the script uses the matching source tag. For an unpublished candidate, use the bundled offline installer instead.
-
-```powershell
-$kernCli = 'D:\Apps\Kern\kern-cli.exe'
-$kernVersion = (& $kernCli --version | ConvertFrom-Json).data.version
-if ($LASTEXITCODE -ne 0 -or !$kernVersion) { throw 'Cannot read Kern version' }
-$kernTag = "v$kernVersion"
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/lyone0x/kern/$kernTag/integrations/install-agent.ps1" -OutFile "$env:TEMP\kern-install-agent.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\kern-install-agent.ps1" -Agent codex -CliPath $kernCli -Ref $kernTag
-```
-
-You can also download with `curl.exe -fL URL -o FILE`. Save the script before running it. A standalone script downloads both skill documents from `-Ref`; the default is `main`, but a release tag keeps versions aligned. A script inside a source checkout or distribution uses its bundled skill files instead. For an explicit offline source, pass `-SourceRoot 'D:\Kern source'`.
-
-| Option | Default destination |
+| Agent environment | Address |
 | --- | --- |
-| `-Agent codex` | `%USERPROFILE%\.agents\skills\kern\` |
-| `-Agent claude` | `%USERPROFILE%\.claude\skills\kern\` |
-| `-Agent pi` | `%USERPROFILE%\.pi\agent\skills\kern\` |
-| `-Agent custom -SkillsDir 'D:\Agent\skills'` | `D:\Agent\skills\kern\` |
+| Windows | `http://127.0.0.1:27182/mcp` |
+| WSL mirrored networking | Try `127.0.0.1`; otherwise use a reachable Windows interface address |
+| WSL NAT | Windows' WSL virtual-interface address, usually the gateway reported by `ip route show default` inside WSL |
+| Linux VM | A reachable Windows host interface, such as a host-only adapter or virtual switch address |
 
-`-SkillsDir` overrides the destination for any agent. Supply the **parent skills directory**; the script creates `kern/` inside it. This also supports project-level installations.
+Kern lists its local addresses. All environments share one switch and Token. A regular VM's loopback address points to the VM, and its default gateway is not necessarily the Windows host. No Linux Kern binary is needed.
 
-The installer verifies `kern-cli.exe --version`, then installs the English `SKILL.md`, the Chinese reading copy `SKILL.zn.md`, and `references/kern-location.json` with the actual CLI path. An identical reinstall changes nothing. To update a modified skill or a moved executable, add `-Force`: the previous skill is backed up as a ZIP, and additional custom files are preserved. PATH, agent configuration, note permissions, and note content are unchanged.
-
-### Load the Skill
-
-Restart or reload your agent, then ask:
-
-> Use Kern to list my authorized workspaces and find my project plan. Do not edit it yet.
-
-Codex accepts an explicit `$kern` mention; Claude Code uses `/kern`; Pi supports `/reload` followed by `/skill:kern`. Automatic discovery does not guarantee automatic selection, so mentioning Kern makes your intent clear. Leaving a skill in the application directory alone does not install it into an agent. A client without skill discovery can read the English file explicitly, but still needs shell or MCP access to execute tools.
-
-## Connect MCP
-
-The server command is the absolute path to `kern-cli.exe`, with `mcp` as its only argument. Use the path printed by the installer and your client's registration command. A Skill is optional.
-
-```powershell
-# Codex CLI / IDE
-codex mcp add kern -- 'D:\Apps\Kern\kern-cli.exe' mcp
-codex mcp list
-
-# Claude Code, user scope
-claude mcp add --transport stdio --scope user kern -- 'D:\Apps\Kern\kern-cli.exe' mcp
-claude mcp get kern
-
-# Pi versions with native MCP support
-pi mcp add kern -- 'D:\Apps\Kern\kern-cli.exe' mcp
-pi mcp list
-```
-
-Run only the group for your client. If a `kern` server already exists, inspect its path and manage updates through that client. The installer prints these commands without modifying client settings. Complete the client's normal tool-enablement flow, then restart or reload it.
-
-For clients such as Claude Desktop or Cursor that accept `mcpServers` JSON, merge this entry into the existing configuration:
+Example for clients using `mcpServers`:
 
 ```json
 {
   "mcpServers": {
     "kern": {
-      "command": "D:\\Apps\\Kern\\kern-cli.exe",
-      "args": ["mcp"]
+      "url": "http://127.0.0.1:27182/mcp",
+      "headers": { "Authorization": "Bearer <Token copied from Kern>" }
     }
   }
 }
 ```
 
-Codex uses TOML instead:
+Your client must support **MCP Streamable HTTP** and a Bearer header. If it provides separate URL and Token fields, enter the same values there. Select HTTP/Streamable HTTP if it asks for a transport. Keep credentials in personal client settings, outside shared repositories.
+
+For Codex TOML configuration:
 
 ```toml
 [mcp_servers.kern]
-command = 'D:\Apps\Kern\kern-cli.exe'
-args = ["mcp"]
+url = "http://127.0.0.1:27182/mcp"
+http_headers = { "Authorization" = "Bearer <Token copied from Kern>" }
 ```
 
-To generate configuration with your actual path and correct escaping:
+Ask the agent to call `workspace_info` and report the allowed roots without editing anything. It should discover 13 tools. Document paths remain Windows paths even from Linux; use returned paths without translating them into `/mnt/...`.
 
-```powershell
-# Codex TOML
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-agent.ps1 -Agent codex -CliPath 'D:\Apps\Kern\kern-cli.exe' -PrintMcpConfig
+## Troubleshooting
 
-# Generic mcpServers JSON
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-agent.ps1 -Agent custom -CliPath 'D:\Apps\Kern\kern-cli.exe' -PrintMcpConfig
+Run from the agent's environment, using the copied host and port:
+
+```sh
+curl --connect-timeout 3 http://127.0.0.1:27182/health
 ```
 
-This mode prints configuration without installing a skill or changing client settings. `command` is one executable path, not a PowerShell command string. The MCP client starts and manages the process; a separately launched terminal process is not a server it can attach to.
+Use `curl.exe` in Windows PowerShell. A healthy endpoint returns only `{"status":"ok","app":"kern"}` without requiring a Token.
 
-This release supports native Windows clients. Cloud/web agents that cannot start a local process cannot use this Stdio endpoint directly. There is no remote HTTP MCP endpoint, and WSL/SSH path and process handling is not covered by the installer.
+- Connection refused: verify the window, MCP switch and port. A port conflict is shown in the popover; change the port and copy the configuration again.
+- Timeout: check the Windows address, VM networking and Windows Firewall. Confirm any first-use firewall prompt for the intended local/virtual network. Kern does not edit firewall rules.
+- `401`: copy the current credentials. Reset Token immediately invalidates the previous Token.
+- `403`: use an actual host address listed by Kern. Host and browser Origin validation remain active; permissive CORS is not provided.
+- Missing session after restart: reconnect the MCP client. The saved port and Token remain valid, but sessions require initialization again.
+- Empty `allowedRoots`: add a notes folder in Kern. Connecting does not grant additional file access.
 
-## Verify the connection
+Closing Kern or disabling MCP stops access. Large text and list results include pagination; follow `next_offset`. Version checks and human draft protection apply to every write.
 
-1. Confirm that the client discovers the document tools (`workspace_info`, `list_files`, `search`, `doc_outline`, `doc_read`, `doc_create`, `doc_patch_section`, `doc_update_frontmatter`, `doc_open_in_ui`) and task tools (`task_create`, `task_rename`, `task_list`, `task_end`).
-2. Ask the agent to call `workspace_info`. It reports `online` while Kern is running and `offline` after a normal shutdown. Only UI review requires the desktop to stay open.
-3. Check `allowedRoots`, then read an outline from one authorized folder. An empty list means you need to add a folder in Kern; installing Skill/MCP does not grant access.
-4. The agent creates a named task for each goal, uses its `task_id` on related document calls, and calls `task_end` when its work is finished. For CLI, use `task create --name NAME`, `--task-id ID` on related calls, and `task end --task-id ID`. Calls without an ID remain compatible as ungrouped activity. Kern's top-right space entry shows actual calls; select it to view a task without interrupting your editing space.
-5. Read the latest version before editing. `applied` means a disk write; `staged` means a proposal awaiting human review, even after the task ends. After cancellation or a lost connection, re-read the document before retrying.
-6. Tasks, write pauses, and pending proposals survive restarts. Open “任务历史” (Task history) from the space overview to inspect archived tasks; archiving hides the entry without deleting notes. Kern retains the latest 50 ended or archived tasks plus protected pending work, with bounded activity and snapshot storage. Accepting still requires a save; an accepted but unsaved proposal returns for review after interruption. Recovery errors stay visible, with a retry after repairing the data.
+## Migrate from v0.4.0
 
-If the desktop and CLI see different notes, check whether they use different installations or portable `data/` folders. Use the correct installation rather than copying configuration to bypass protection. Moving a portable installation requires updating both the Skill (`-Force`) and the MCP executable path.
+The HTTP MCP version removes `kern-cli.exe`, stdio and `install-agent.ps1`. Replace the client's old `command: ...kern-cli.exe` / `args: ["mcp"]` entry with the HTTP configuration above. Notes, tasks and proposals retain their existing data directory. Offline agent access is removed.
 
-## Update or remove
-
-- Use the [application update flow](RELEASE_NOTES.en.md#update-kern) for Kern itself. Before restarting an installed copy, close MCP clients using its executable when prompted.
-- After upgrading Kern, rerun the Skill installer from the new distribution. Use `-Force` when skill content or executable paths change; application updates preserve your existing Agent configuration.
-- To remove the Skill, delete `kern/` from the chosen agent's skill directory. Keep or remove adjacent `kern-backup-*.zip` files as needed. This does not remove Kern or notes.
-- Remove MCP through the client: `codex mcp remove kern`, `claude mcp remove --scope user kern`, or `pi mcp remove kern`.
-- Running `uninstall.exe` leaves personal agent configuration alone. Remove stale connections after uninstalling Kern.
-
-References: [Agent Skills](https://agentskills.io/specification), [Codex Skills](https://developers.openai.com/codex/skills), [Codex MCP](https://developers.openai.com/codex/mcp), [Claude Code Skills](https://code.claude.com/docs/en/skills), [Claude Code MCP](https://code.claude.com/docs/en/mcp). Client entry points can change between versions; consult the installed client's help.
+Replace older skills that still instruct agents to call the CLI. The bundled `skills/kern/` folder is an optional guide and may be copied manually into your client's skills directory. MCP does not require a skill. [SKILL.md](../skills/kern/SKILL.md) is the English agent guide; [SKILL.zn.md](../skills/kern/SKILL.zn.md) is a Chinese reference.

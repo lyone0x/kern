@@ -27,5 +27,5 @@ await desktop(9285, async ({ c, note, cli, button, restart }) => {
   assert(cli(['doc','read','--path',note,'--section-id',id]).content.includes('old body'))
   cli(['doc','patch','--path',note,'--section-id',id,'--op','replace','--content','new body\n','--expected-version',outline.version])
   const after = fs.readFileSync(note,'utf8'); assert(after.startsWith('+++\ntitle = "Outline"\n###### outside the outline\n+++\n')); assert(after.includes('new body')); assert.equal(after.slice(after.indexOf('###### Next')),raw.slice(raw.indexOf('###### Next')))
-  console.log('PASS deep headings: create H5/H6, rich/source outline jump, compiled CLI outline/read/patch with unchanged neighbor')
+  console.log('PASS deep headings: create H5/H6, rich/source outline jump, HTTP MCP outline/read/patch with unchanged neighbor')
 }, {raw:'+++\ntitle = "Outline"\n###### outside the outline\n+++\n\nDepth 5\n\nDepth 6\n\nold body\n\n###### Next\n\nneighbor\n'})

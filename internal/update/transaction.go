@@ -18,6 +18,7 @@ import (
 
 const installedManifest = "installed-files.json"
 
+// Legacy CLI and installer names remain accepted only for old backup manifests.
 var ownedFiles = []string{"kern.exe", "kern-cli.exe", "uninstall.exe", "LICENSE", "skills/kern/SKILL.md", "skills/kern/SKILL.zn.md", "integrations/install-agent.ps1", "guide/AGENT_SETUP.md", "guide/AGENT_SETUP.en.md", "guide/RELEASE_NOTES.md", "guide/RELEASE_NOTES.en.md", installedManifest}
 
 type backupFile struct {

@@ -27,12 +27,12 @@
 
 ## Agent 协作
 
-CLI 与 MCP 通过运行中的桌面或独立的无头内核，访问已授权的本地 Markdown 目录。
+Windows、WSL 和同机 Linux 虚拟机中的 Agent 通过 HTTP MCP 访问 Windows 桌面中的授权笔记；关闭 Kern 即停止访问。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="guide/assets/agent-flow-zh-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="guide/assets/agent-flow-zh-light.svg">
-  <img src="guide/assets/agent-flow-zh-light.svg" width="100%" alt="Agent 经 CLI 或 MCP，通过在线桌面或无头内核操作本地 Markdown">
+  <img src="guide/assets/agent-flow-zh-light.svg" width="100%" alt="Agent 经 HTTP MCP 和 Windows 桌面访问授权 Markdown">
 </picture>
 
 ## 快速上手
@@ -41,31 +41,11 @@ CLI 与 MCP 通过运行中的桌面或独立的无头内核，访问已授权�
 
 从 [Releases](https://github.com/lyone0x/kern/releases) 下载 Windows x64 安装包或便携 ZIP，打开 `kern.exe` 并添加笔记目录（需要 Windows 10/11 与 WebView2）。
 
-### 2. CLI + Skill
+### 2. 连接 Agent
 
-在安装目录打开 PowerShell 执行，随后刷新 Agent：
+打开右上角四格「空间总览」→「Agent 接入」，开启 MCP，选择 Agent 能访问的 Windows 地址，再复制配置到客户端。Windows 本机使用 `127.0.0.1`；WSL NAT 和虚拟机使用宿主机地址。
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\install-agent.ps1 -Agent codex
-.\kern-cli.exe cli workspace info --json
-```
-
-### 3. Stdio MCP
-
-也可直接配置 MCP，将 `command` 替换为本机 CLI 的绝对路径：
-
-```json
-{
-  "mcpServers": {
-    "kern": {
-      "command": "D:\\Apps\\Kern\\kern-cli.exe",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-各客户端配置见 [Agent 接入指南](guide/AGENT_SETUP.md)。
+[Agent 接入指南](guide/AGENT_SETUP.md) 包含配置示例、WSL/虚拟机说明，以及 v0.4.0 旧 stdio 配置的迁移方法。
 
 ---
 

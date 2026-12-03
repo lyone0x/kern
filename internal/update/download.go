@@ -167,7 +167,7 @@ func verifyFile(ctx context.Context, root *os.Root, name string, candidate *Cand
 		if err != nil {
 			return errs.New("UPDATE_VERIFY", "更新包不是完整的 ZIP 文件。", nil)
 		}
-		required := map[string]bool{"kern.exe": false, "kern-cli.exe": false, "portable.flag": false}
+		required := map[string]bool{"kern.exe": false, "portable.flag": false}
 		for _, entry := range archive.File {
 			if _, ok := required[entry.Name]; ok && !entry.FileInfo().IsDir() {
 				required[entry.Name] = true

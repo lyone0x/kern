@@ -5,19 +5,18 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kern-pkg-' + [guid]::NewGuid())
 try {
-  foreach ($exe in @('kern.exe','kern-cli.exe')) {
+  foreach ($exe in @('kern.exe')) {
     $stamp = (& go version -m "dist/$exe" | Out-String)
     if ($LASTEXITCODE -ne 0 -or $stamp -notmatch 'GOOS=windows\b' -or $stamp -notmatch 'GOARCH=amd64\b' -or $stamp -notmatch 'CGO_ENABLED=0\b') { throw "Not a Windows x64 pure-Go executable: $exe" }
     if ($exe -eq 'kern.exe' -and $stamp -notmatch '-tags=production\b') { throw 'Run make build first; do not package a development host.' }
   }
-  $cliInfo = (& .\dist\kern-cli.exe --version | ConvertFrom-Json)
-  if ($LASTEXITCODE -ne 0 -or -not $cliInfo.ok) { throw 'Cannot read built CLI version' }
-  if (-not $Version) { $Version = $cliInfo.data.version }
+  $product = (Get-Item dist/kern.exe).VersionInfo.ProductVersion
+  if (-not $Version) { $Version = $product }
   $versionInfo = (& node scripts/release-version.mjs $Version | ConvertFrom-Json)
   if ($LASTEXITCODE -ne 0) { throw 'Invalid package version' }
   $version = $versionInfo.version
   $product = (Get-Item dist/kern.exe).VersionInfo.ProductVersion
-  if ($product -ne $version -or $cliInfo.data.version -ne $version) { throw "Inconsistent built/package versions: $product / $($cliInfo.data.version) / $version" }
+  if ($product -ne $version) { throw "Inconsistent built/package versions: $product / $version" }
   if (-not $versionInfo.prerelease) {
     if (-not $Nsis) { $Nsis = (Get-Command makensis.exe -ErrorAction Stop).Source }
     $Nsis = (Resolve-Path -LiteralPath $Nsis).Path
@@ -25,9 +24,9 @@ try {
   New-Item -ItemType Directory $tmp | Out-Null
   $bundle = Join-Path $tmp 'portable'
   New-Item -ItemType Directory $bundle | Out-Null
-  Copy-Item -LiteralPath dist/kern.exe,dist/kern-cli.exe -Destination $bundle
+  Copy-Item -LiteralPath dist/kern.exe -Destination $bundle
   # Ship only the public integration payload, never the developer docs tree.
-  foreach ($file in @('LICENSE','skills/kern/SKILL.md','skills/kern/SKILL.zn.md','integrations/install-agent.ps1','guide/AGENT_SETUP.md','guide/AGENT_SETUP.en.md','guide/RELEASE_NOTES.md','guide/RELEASE_NOTES.en.md')) {
+  foreach ($file in @('LICENSE','skills/kern/SKILL.md','skills/kern/SKILL.zn.md','guide/AGENT_SETUP.md','guide/AGENT_SETUP.en.md','guide/RELEASE_NOTES.md','guide/RELEASE_NOTES.en.md')) {
     $destination = Join-Path $bundle $file
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
     Copy-Item -LiteralPath $file -Destination $destination

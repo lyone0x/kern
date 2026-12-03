@@ -20,10 +20,9 @@ try {
   Run npm.cmd @('--prefix','frontend','test')
   Run node @('--test','scripts/release-version.test.mjs','scripts/release-target.test.mjs','scripts/changelog.test.mjs','scripts/publish-release.test.mjs',(Join-Path $PSScriptRoot 'search-results.test.mjs'),(Join-Path $PSScriptRoot 'update-confirmation.test.mjs'))
   Run powershell.exe @('-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/test-installer-controls.ps1')
-  Run node @('scripts/test-agent-install.mjs')
   if ($Desktop) {
-    # Single-user IPC: desktop tests must be sequential, each owns its data/profile.
-    foreach ($name in @('test-search-ui','test-editor-regressions','test-document-properties','test-hidden-items','test-images','test-editor-context','test-editor-insert','test-agent','test-agent-space','test-agent-tasks','test-task-write-control','test-task-history','test-space-overview','test-space-preservation','test-compact-tabs','test-integration','test-mcp','test-cli','test-ipc')) {
+    # Single-user desktop: desktop tests must be sequential, each owns its data/profile.
+    foreach ($name in @('test-search-ui','test-editor-regressions','test-document-properties','test-hidden-items','test-images','test-editor-context','test-editor-insert','test-agent','test-agent-space','test-agent-tasks','test-task-write-control','test-task-history','test-space-overview','test-space-preservation','test-compact-tabs','test-integration','test-mcp','test-http-mcp','test-desktop-instance')) {
       if ($name -eq 'test-hidden-items') { Run node @((Join-Path $PSScriptRoot 'test-hidden-items.mjs')) }
       else { Run node @("scripts/$name.mjs") }
     }

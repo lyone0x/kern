@@ -11,28 +11,24 @@
 ```sh
 make build
 ./dist/kern.exe
-./dist/kern-cli.exe --version
 ```
 
-再次运行 `kern.exe "D:\笔记\临时.md"` 会激活已有窗口并追加或复用标签，不改变挂载目录。`kern-cli.exe cli workspace info --json` 则不会唤起窗口：桌面运行时返回 `mode: online`，关闭后返回 `mode: offline`。在线写入遇到人类草稿会暂存建议；接受只合入草稿。编辑器无法确认状态时不写盘，暂停或通信失败均不绕行。
+再次运行 `kern.exe "D:\笔记\临时.md"` 会激活已有窗口并追加或复用标签，不改变挂载目录。Agent 使用随窗口启停的 HTTP MCP，13 个工具共用目录授权、版本校验和草稿保护；配置见 [Agent 接入指南](guide/AGENT_SETUP.md)。
 
-支持 Stdio MCP 的客户端可将 `command` 设为 `kern-cli.exe` 的绝对路径，`args` 设为 `["mcp"]`。无须另起服务；9 个工具与 CLI 共享相同的挂载授权、版本检查和草稿保护。[配置示例与取消语义](guide/AGENT_SETUP.md#安装-mcp)
+`make` 默认也是 `build`。首次缺少前端工具时，脚本从 `frontend/package-lock.json` 安装依赖；修改锁文件或切换分支后可先执行 `npm --prefix frontend ci --include=dev`。构建会生成 Wails 绑定、编译并内嵌桌面前端，最后以 `CGO_ENABLED=0` 编译单一 GUI 入口。没有 GNU Make 时，可使用 Visual Studio 的 `nmake build`，或 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1`。
 
-`make` 默认也是 `build`。首次缺少前端工具时，脚本从 `frontend/package-lock.json` 安装依赖；修改锁文件或切换分支后可先执行 `npm --prefix frontend ci --include=dev`。构建会生成 Wails 绑定、编译并内嵌桌面前端，最后以 `CGO_ENABLED=0` 编译 GUI 和控制台两个入口。没有 GNU Make 时，可使用 Visual Studio 的 `nmake build`，或 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1`。
-
-**根 `dist/` 是一次性发布目录。** 每次 `make build` 或 `make dev` 都先删除整个 `dist/`，成功后其中只有 `kern.exe` 和 `kern-cli.exe`；`make clean` 只执行这一步清理。重建前先退出从该目录运行的程序。不要在这里保存笔记或便携 `data/`：需要便携使用时先将 exe 复制到其他目录。`make dev` 生成可传 `--debug-port` 的桌面开发版，默认发布版不启用该端口。
+**根 `dist/` 是一次性发布目录。** 每次 `make build` 或 `make dev` 都先删除整个 `dist/`，成功后其中只有 `kern.exe`；`make clean` 只执行这一步清理。重建前先退出从该目录运行的程序。不要在这里保存笔记或便携 `data/`：需要便携使用时先将 exe 复制到其他目录。`make dev` 生成可传 `--debug-port` 的桌面开发版，默认发布版不启用该端口。
 
 ## 目录约定
 
 | 位置 | 用途 |
 | --- | --- |
-| `cmd/kern/`、`cmd/kern-cli/` | 桌面、控制台入口；共享业务逻辑位于 `internal/` |
+| `cmd/kern/` | 桌面与内置 HTTP MCP 入口；共享业务逻辑位于 `internal/` |
 | `frontend/src/`、`frontend/bindings/` | 前端源码、生成的 Wails 绑定 |
 | `frontend/public/icons/` | 品牌矢量源文件：`kern-full.svg` 完整版、`kern-small.svg` 精简版；前端直接使用，不在根目录维护副本 |
 | `frontend/public/licenses/` | 随包分发的字体许可 |
 | `skills/kern/` | 面向外部 Agent 的英文技能与中文参考 |
 | `guide/` | 面向使用者的接入指南与发行说明 |
-| `integrations/` | 用户安装 Skill、生成 MCP 配置的脚本 |
 | `scripts/`、`Makefile` | 构建、测试实现与仓库级命令入口 |
 | `frontend/dist/` | Vite 中间产物；构建桌面版时由 Go 内嵌，不是发布目录 |
 | `dist/` | 构建生成的 Windows 可执行文件，不纳入 Git |
@@ -48,9 +44,9 @@ npm --prefix frontend run dev
 
 打开 <http://127.0.0.1:5173>。浏览器预览使用内存数据，保存不会写入磁盘；只有桌面版才操作真实文件。开发预览可用 `Ctrl+Shift+D` 切换场景，发布版不包含调试菜单。
 
-`npm --prefix frontend run typecheck` 和 `npm --prefix frontend test` 检查前端。完成一次桌面构建后执行 `go test ./...` 检查 Go 模块。单独的 `npm --prefix frontend run build` 生成浏览器版 `frontend/dist/`；生成桌面 exe 请始终使用 `make build`。关闭 Kern 后，`node scripts/test-cli.mjs` 检验发布版离线文件操作，`node scripts/test-ipc.mjs` 会在独立临时目录实际启动发布 GUI、CLI 和第二实例，检验路由、窗口复用与退出释放。
+`npm --prefix frontend run typecheck` 和 `npm --prefix frontend test` 检查前端。完成一次桌面构建后执行 `go test ./...` 检查 Go 模块。单独的 `npm --prefix frontend run build` 生成浏览器版 `frontend/dist/`；生成桌面 exe 请始终使用 `make build`。开发版构建后，`node scripts/test-http-mcp.mjs` 验证真实 HTTP 与草稿保护，`node scripts/test-desktop-instance.mjs` 验证 MCP 关闭时的二次启动与文件转发。
 
-完整入口回归使用 `scripts/build.ps1 -Development` 后运行 `scripts/verify.ps1 -Desktop`，其中 `scripts/test-integration.mjs` 交叉验证属性、图片与 Agent，并检查四种实际窗口尺寸。设置 `KERN_NSIS` 且已有 `release/` 包后，`scripts/verify.ps1 -UpdatePackages` 验证开发宿主的更新检查与下载；`scripts/verify.ps1 -UpdateInstall` 构建当前更新器的两个隔离版本，实测安装重启、草稿/建议保护、CLI/MCP占用、复制失败及中断回退。这不表示已发布的0.2.0具有更新器。桌面验收串行，测试使用独立安装身份、笔记和配置，保留用户真实安装。
+完整入口回归使用 `scripts/build.ps1 -Development` 后运行 `scripts/verify.ps1 -Desktop`，其中 `scripts/test-integration.mjs` 交叉验证属性、图片与 Agent，并检查四种实际窗口尺寸。设置 `KERN_NSIS` 且已有 `release/` 包后，`scripts/verify.ps1 -UpdatePackages` 验证开发宿主的更新检查与下载；`scripts/verify.ps1 -UpdateInstall` 构建当前更新器的两个隔离版本，实测安装重启、草稿/建议保护、Agent 调用保护、复制失败及中断回退。这不表示已发布的0.2.0具有更新器。桌面验收串行，测试使用独立安装身份、笔记和配置，保留用户真实安装。
 
 ## 设计依据
 
@@ -62,9 +58,9 @@ npm --prefix frontend run dev
 
 ## 本地 Windows 发行包
 
-`make build` 仍只生成 `dist/kern.exe`、`dist/kern-cli.exe`。从 WSL 调用也会执行同一个 Windows PowerShell 构建脚本；完整的安装、升级和卸载测试由发布验收另行执行。安装器使用 NSIS **3.13**；`scripts/install-nsis.ps1 -Destination 路径` 下载并校验固定的便携编译器，把返回的 `makensis.exe` 路径设置为环境变量 `KERN_NSIS` 后运行 `make package`。仅打包机需要 NSIS。
+`make build` 仍只生成 `dist/kern.exe`。从 WSL 调用也会执行同一个 Windows PowerShell 构建脚本；完整的安装、升级和卸载测试由发布验收另行执行。安装器使用 NSIS **3.13**；`scripts/install-nsis.ps1 -Destination 路径` 下载并校验固定的便携编译器，把返回的 `makensis.exe` 路径设置为环境变量 `KERN_NSIS` 后运行 `make package`。仅打包机需要 NSIS。
 
-`release/` 包含 `Kern-<version>-windows-amd64-setup.exe`、便携 ZIP 和 CI 内部 SHA-256 清单；公开 Release 只上传安装 EXE 与 ZIP。两个包均包含主程序、CLI、Apache-2.0 许可证和 Agent 接入文件。重新打包会清理旧产物。预发布版本继续只提供 ZIP，避免覆盖正式安装。运行需要 Windows 10/11 x64 与 WebView2，不需要 Go、Node 或 NSIS。
+`release/` 包含 `Kern-<version>-windows-amd64-setup.exe`、便携 ZIP 和 CI 内部 SHA-256 清单；公开 Release 只上传安装 EXE 与 ZIP。两个包均包含主程序、Apache-2.0 许可证和 Agent 接入文件。重新打包会清理旧产物。预发布版本继续只提供 ZIP，避免覆盖正式安装。运行需要 Windows 10/11 x64 与 WebView2，不需要 Go、Node 或 NSIS。
 
 - **便携**：解压到可写目录，运行 `kern.exe`，保留 `portable.flag` 和相邻 `data/`。
 - **安装**：运行 `*-setup.exe`，选择简体中文或 English、组件和安装目录。开始菜单始终创建入口，桌面快捷方式默认勾选；完成后可启动 Kern。安装器只负责安装或升级，不显示卸载/修复维护菜单。已有 MSI 安装在确认安装时迁移，保留原路径和数据。
@@ -73,9 +69,9 @@ npm --prefix frontend run dev
 
 ## 推送 tag 自动发布
 
-[Windows Release 工作流](.github/workflows/release.yml) 在推送 `v*` tag 时启动，也支持手动运行已有 tag。版本必须为 `v0.1.0` 或 `v0.1.0-rc.1` 这样的 SemVer（当前版本字段范围为 `255.255.65535`，不接受 `+build`）。工作流先将 tag 解析为固定 commit，构建与发布都检出该 commit，统一注入 GUI、CLI/MCP、关于浮层、Windows 版本资源与包名。
+[Windows Release 工作流](.github/workflows/release.yml) 在推送 `v*` tag 时启动，也支持手动运行已有 tag。版本必须为 `v0.1.0` 或 `v0.1.0-rc.1` 这样的 SemVer（当前版本字段范围为 `255.255.65535`，不接受 `+build`）。工作流先将 tag 解析为固定 commit，构建与发布都检出该 commit，统一注入 GUI、HTTP MCP、关于浮层、Windows 版本资源与包名。
 
-1. 将源码、`.github/`、`scripts/`、`skills/`、`guide/`、`integrations/` 和锁文件提交到仓库。`dist/`、`release/`、测试运行数据不提交。
+1. 将源码、`.github/`、`scripts/`、`skills/`、`guide/` 和锁文件提交到仓库。`dist/`、`release/`、测试运行数据不提交。
 2. 先推送分支，让工作流文件到达远程，再单独推送 tag：
 
    ```sh
@@ -84,7 +80,7 @@ npm --prefix frontend run dev
    git push origin v0.1.0
    ```
 
-3. 在 GitHub Actions 查看 `Windows Release`。CI 只构建一次正式程序（含 TypeScript 类型检查），运行前端与 Go 单测，打包后用 `test-release.mjs --package-only`、`test-cli.mjs` 和 `test-mcp.mjs --offline-only` 验证产物。正式版才下载 NSIS；不启动桌面、不安装 WebView2，不构造旧 MSI 或演练升级。
+3. 在 GitHub Actions 查看 `Windows Release`。CI 只构建一次正式程序（含 TypeScript 类型检查），运行前端与 Go 单测，打包后用 `test-release.mjs --package-only` 验证产物。正式版才下载 NSIS；不启动桌面、不安装 WebView2，不构造旧 MSI 或演练升级。
 4. 成功后自动创建对应 tag 的 Release，只上传 `Kern-<version>-windows-amd64-portable.zip` 与正式版 `Kern-<version>-windows-amd64-setup.exe`。RC 等版本仅上传 ZIP 并标为 prerelease。上传后核对远端文件列表、大小和 SHA-256，再发布 Release；此前保持 draft。新建草稿使用 GitHub 创建响应中的 Release ID；已有草稿从授权列表按精确 tag 查找。附件上传、校验与公开都使用该 ID，重试时不重复上传匹配的附件。若 build 已成功、只有 publish 失败且 artifact 尚有效，在原运行点 **Re-run failed jobs** 即可复用同一批包。
 5. 新 Release 确认公开且文件完整后，自动删除所有更低 SemVer 版本的 Release 及附件，保留 Git tags 和源码历史。发布任务跨版本串行，迟到的低版本任务被拒绝。构建、上传或校验失败不会清理旧版本；若仅清理中途失败，可重跑发布 job，核对已公开包完全一致后继续删除，不覆盖包。非版本 Release 与未发布草稿不在清理范围。GitHub 自带的 Source code ZIP/TAR.GZ 由平台生成，不能作为普通附件删除。
 

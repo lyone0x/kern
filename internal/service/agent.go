@@ -3,10 +3,10 @@ package service
 import (
 	"context"
 	"github.com/lyone0x/kern/internal/agent"
-	"github.com/lyone0x/kern/internal/cli"
+	"github.com/lyone0x/kern/internal/toolcall"
 )
 
-type AgentService struct{ Runner *cli.Runner }
+type AgentService struct{ Runner *toolcall.Runner }
 
 func (s *AgentService) GetSessionState() (agent.State, error) { return s.Runner.Agent.State() }
 func (s *AgentService) RetryRecovery(ctx context.Context) error {
@@ -37,7 +37,7 @@ func (s *AgentService) RollbackActivity(ctx context.Context, id string) error {
 	return s.Runner.Rollback(ctx, id)
 }
 
-func (s *AgentService) InspectActivity(ctx context.Context, id string) (cli.Inspection, error) {
+func (s *AgentService) InspectActivity(ctx context.Context, id string) (toolcall.Inspection, error) {
 	return s.Runner.InspectActivity(ctx, id)
 }
 

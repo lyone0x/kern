@@ -35,6 +35,21 @@ try {
   }
   $lines+='Delete "$INSTDIR\installed-files.json"'
   $install+='!insertmacro CommitFile "uninstall.exe"'
+  # Remove only obsolete program-owned entry points after replacing the new
+  # payload. Old backup manifests still include them for failure recovery.
+  foreach($legacy in @('kern-cli.exe','integrations\install-agent.ps1')) {
+    if($names -contains $legacy.Replace('\','/')) { continue }
+    $lines+='Delete "$INSTDIR\'+$legacy+'"'
+    $install+='${If} ${FileExists} "$INSTDIR\'+$legacy+'"'
+    $install+='  ClearErrors'
+    $install+='  Delete "$INSTDIR\'+$legacy+'"'
+    $install+='  ${If} ${Errors}'
+    $install+='    MessageBox MB_ICONSTOP "$(WriteFailed)" /SD IDOK'
+    $install+='    SetErrorLevel 2'
+    $install+='    Abort'
+    $install+='  ${EndIf}'
+    $install+='${EndIf}'
+  }
   $install+='!insertmacro CommitFile "installed-files.json"'
   [IO.File]::WriteAllLines((Join-Path $tmp 'install.nsh'),$install,(New-Object Text.UTF8Encoding($false)))
   [IO.File]::WriteAllLines($delete,$lines,(New-Object Text.UTF8Encoding($false)))

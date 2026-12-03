@@ -56,13 +56,11 @@ try {
   New-Item -ItemType Directory dist | Out-Null
   $flags = @('-trimpath')
   $versionLink = '-X github.com/lyone0x/kern/internal/buildinfo.Version=' + $versionInfo.version
-  $guiLink = "-H=windowsgui $versionLink"; $cliLink = $versionLink
-  if (-not $Development) { $flags += '-tags=production'; $guiLink += ' -s -w'; $cliLink += ' -s -w' }
+  $guiLink = "-H=windowsgui $versionLink"
+  if (-not $Development) { $flags += '-tags=production'; $guiLink += ' -s -w' }
   & go build @flags "-ldflags=$guiLink" -o dist/kern.exe ./cmd/kern
   if ($LASTEXITCODE -ne 0) { throw 'Desktop host build failed' }
-  & go build -trimpath "-ldflags=$cliLink" -o dist/kern-cli.exe ./cmd/kern-cli
-  if ($LASTEXITCODE -ne 0) { throw 'Console build failed' }
-  Write-Output 'Built dist/kern.exe and dist/kern-cli.exe'
+  Write-Output 'Built dist/kern.exe'
 } finally {
   if (Test-Path -LiteralPath $resources) { Remove-Item -Recurse -Force -LiteralPath $resources }
   $env:KERN_VERSION = $previousVersion

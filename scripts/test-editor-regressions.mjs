@@ -1,3 +1,4 @@
+import {binaryVersion} from './test-support/binary-version.mjs'
 // Real WebView2 regression coverage for lazy editors, source outlines and document safety.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +16,7 @@ await desktop(9256,async({c,note,back,notes,button,delay})=>{
   assert(fs.readFileSync(note,'utf8').endsWith('\r\n中文末尾'))
   assert(fs.readFileSync(note,'utf8').startsWith('\ufeff---\r\ntitle: keep # exact\r\n---\r\n'))
   await c.click('[data-popover-anchor="about"]')
-  const version=JSON.parse((await import('node:child_process')).execFileSync(path.resolve(process.env.KERN_TEST_EXECUTABLE_DIR ?? 'dist','kern-cli.exe'),['--version'],{encoding:'utf8'})).data.version
+  const version=binaryVersion(path.resolve(process.env.KERN_TEST_EXECUTABLE_DIR ?? 'dist','kern.exe'))
   assert((await c.evaluate(()=>document.querySelector('.about-brand').textContent)).includes(version))
   await c.key('Escape','Escape',27)
   // External changes must refresh clean tabs and preserve local input on conflicts.

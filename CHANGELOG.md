@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.5.0]
+
+### Added
+
+- Built-in MCP Streamable HTTP for agents on Windows, WSL and local Linux virtual machines, enabled from the existing space overview with copyable connection settings.
+- Persistent connection port and access token, token reset, and clear port-conflict feedback.
+
+### Updated
+
+- Ship a single `kern.exe`. Replace v0.4.0 stdio client entries with the HTTP URL and Bearer token copied from Kern; agent access now requires the desktop window to remain open.
+- Preserve desktop single-instance file forwarding independently of the MCP switch through Wails, with the same workspace authorization, draft protection and task recovery.
+- Simplify English and Chinese agent setup guides and the optional Kern skill around the HTTP connection.
+
+### Improved
+
+- Bound document reads and file/search results with explicit truncation and continuation information, preserving UTF-8 text across pages.
+- Stop accepting MCP work during shutdown, release network listeners within the grace period, and wait for in-progress file commits before exiting.
+
+### Removed
+
+- Retire `kern-cli.exe`, stdio MCP, offline agent execution, the Agent Named Pipe transport and the automatic skill installation script. Upgrades remove obsolete program entry files while retaining recovery support for older installation manifests.
+
+### Security
+
+- Authenticate MCP requests with a randomly generated 32-byte Bearer token and constant-time verification, validate current local Host addresses and HTTP Origins, and keep health responses free of workspace or system details.
+
 ## [0.4.0]
 
 ### Fixed

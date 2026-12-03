@@ -1,4 +1,4 @@
-// Run after make dev. Uses the compiled CLI and the actual editable WebView2.
+// Run after make dev. Uses the HTTP MCP and the actual editable WebView2.
 import fs from 'node:fs';import assert from 'node:assert/strict';import {desktop} from './test-support/desktop.mjs';
 await desktop(9251,async({c,cli,note,back,fresh,raw,button,delay})=>{
  // This regression exercises source editing; metadata now opens in preview.

@@ -11,10 +11,9 @@ Use Go 1.26+, Node.js 22.12+ and npm. Running the desktop requires WebView2. Fro
 ```sh
 make build
 ./dist/kern.exe
-./dist/kern-cli.exe --version
 ```
 
-`make` defaults to `build`. If frontend tooling is missing, the build installs dependencies from `frontend/package-lock.json`. After changing the lockfile or switching branches, run `npm --prefix frontend ci --include=dev`. The build regenerates Wails bindings, builds and embeds the desktop frontend, and compiles both executables with `CGO_ENABLED=0`.
+`make` defaults to `build`. If frontend tooling is missing, the build installs dependencies from `frontend/package-lock.json`. After changing the lockfile or switching branches, run `npm --prefix frontend ci --include=dev`. The build regenerates Wails bindings, builds and embeds the desktop frontend, and compiles the desktop executable with `CGO_ENABLED=0`.
 
 Without GNU Make, use Visual Studio's `nmake build` or:
 
@@ -22,19 +21,19 @@ Without GNU Make, use Visual Studio's `nmake build` or:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
 ```
 
-**Root `dist/` is disposable.** Every `make build` or `make dev` removes it before writing `kern.exe` and `kern-cli.exe`. `make clean` only performs that cleanup. Close any program running from `dist/` before rebuilding. Store portable installations and their `data/` outside this directory.
+**Root `dist/` is disposable.** Every `make build` or `make dev` removes it before writing `kern.exe`. `make clean` only performs that cleanup. Close any program running from `dist/` before rebuilding. Store portable installations and their `data/` outside this directory.
 
-`make dev` builds a desktop host that accepts `--debug-port` for inspection. Release builds do not enable that port. Starting `kern.exe` with a Markdown path activates or adds a tab in the existing window. Ordinary CLI tools preserve human focus and automatically route online/offline; see the [Skill](skills/kern/SKILL.md) for version checks and staged proposals.
+`make dev` builds a desktop host that accepts `--debug-port` for inspection. Release builds do not enable that port. Starting `kern.exe` with a Markdown path activates or adds a tab in the existing window. HTTP MCP tools preserve human focus and require the desktop to stay open; see the [Skill](skills/kern/SKILL.md) for version checks and staged proposals.
 
 ## Repository layout
 
 | Location | Purpose |
 | --- | --- |
-| `cmd/kern/`, `cmd/kern-cli/`, `internal/` | Desktop and console entry points, with shared business logic |
+| `cmd/kern/`, `internal/` | Desktop and HTTP MCP entry, with shared business logic |
 | `frontend/src/`, `frontend/bindings/` | Frontend code and generated Wails bindings |
 | `frontend/public/icons/`, `frontend/public/licenses/` | Brand SVGs and bundled font licenses |
 | `skills/kern/` | English Agent Skill and Chinese reading reference |
-| `guide/`, `integrations/` | Public documentation, README visuals and user integration scripts |
+| `guide/` | Public documentation and README visuals |
 | `scripts/`, `Makefile` | Build, test, measurement and release commands |
 | `frontend/dist/` | Intermediate frontend build, embedded into the GUI executable |
 | `dist/`, `release/` | Generated executables and distribution packages; ignored by Git |
@@ -56,11 +55,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Devel
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 -Desktop
 ```
 
-These run Go tests/vet/module checks, frontend types/tests, release-script tests, Agent installation checks and real desktop/CLI/MCP regressions. GUI tests must run sequentially because a Windows user has one Kern desktop pipe. Each test uses isolated notes and settings; close your personal Kern window first.
+These run Go tests/vet/module checks, frontend types/tests, release-script tests, real desktop/HTTP MCP regressions. GUI tests must run sequentially because a Windows user has one Kern desktop instance. Each test uses isolated notes and settings; close your personal Kern window first.
 
-With `KERN_NSIS` set and real packages in `release/`, `scripts/verify.ps1 -UpdatePackages` checks update discovery and download integrity using the development host. `scripts/verify.ps1 -UpdateInstall` builds two isolated versions of the current updater and exercises native install/restart, draft and proposal protection, CLI/MCP occupation, partial-copy failure and interrupted recovery. These fixtures do not imply that the published 0.2.0 has an updater. `scripts/test-integration.mjs` checks property/image/Agent interactions and four actual window sizes; it is included in `-Desktop`. Installation tests do not change the user's real installation identity or personal notes.
+With `KERN_NSIS` set and real packages in `release/`, `scripts/verify.ps1 -UpdatePackages` checks update discovery and download integrity using the development host. `scripts/verify.ps1 -UpdateInstall` builds two isolated versions of the current updater and exercises native install/restart, draft and proposal protection, active Agent call protection, partial-copy failure and interrupted recovery. These fixtures do not imply that the published 0.2.0 has an updater. `scripts/test-integration.mjs` checks property/image/Agent interactions and four actual window sizes; it is included in `-Desktop`. Installation tests do not change the user's real installation identity or personal notes.
 
-Useful individual commands include `npm --prefix frontend run typecheck`, `npm --prefix frontend test`, `go test ./...`, and `go vet ./...`. `node scripts/test-cli.mjs` checks the compiled offline entry; `node scripts/test-ipc.mjs` starts the GUI, CLI and second instance to verify routing and shutdown.
+Useful individual commands include `npm --prefix frontend run typecheck`, `npm --prefix frontend test`, `go test ./...`, and `go vet ./...`. `node scripts/test-http-mcp.mjs` checks the real HTTP entry and drafts; `node scripts/test-desktop-instance.mjs` checks file forwarding with MCP disabled.
 
 A standalone `npm --prefix frontend run build` produces a browser frontend. Use the desktop build script to produce executable desktop assets again before compiling the GUI.
 
@@ -72,9 +71,9 @@ Native DPI/IME checks and machine-dependent budgets are not enforced by the tag 
 
 ## Package for Windows
 
-`make build` produces only the two application executables. Calling it from WSL still invokes the same Windows PowerShell build script; installation, upgrade and uninstall checks are separate release verification steps. Packaging uses NSIS **3.13**. Run `scripts/install-nsis.ps1 -Destination PATH` to download and verify its portable compiler, set `KERN_NSIS` to the returned `makensis.exe` path, then run `make package`.
+`make build` produces only `dist/kern.exe`. Calling it from WSL still invokes the same Windows PowerShell build script; installation, upgrade and uninstall checks are separate release verification steps. Packaging uses NSIS **3.13**. Run `scripts/install-nsis.ps1 -Destination PATH` to download and verify its portable compiler, set `KERN_NSIS` to the returned `makensis.exe` path, then run `make package`.
 
-Public stable Releases contain only `Kern-<version>-windows-amd64-setup.exe` and the portable ZIP. Both include the desktop app, CLI, Apache-2.0 license and public Agent integration files. The checksum manifest stays inside CI. Repackaging clears previous outputs. Prereleases remain ZIP-only to avoid replacing stable installations. End users need Windows 10/11 x64 and WebView2, not Go, Node or NSIS.
+Public stable Releases contain only `Kern-<version>-windows-amd64-setup.exe` and the portable ZIP. Both include the desktop app, Apache-2.0 license and public Agent integration files. The checksum manifest stays inside CI. Repackaging clears previous outputs. Prereleases remain ZIP-only to avoid replacing stable installations. End users need Windows 10/11 x64 and WebView2, not Go, Node or NSIS.
 
 - **Portable:** extract to a writable folder, run `kern.exe`, and keep `portable.flag` and adjacent `data/`.
 - **Setup:** select English or Simplified Chinese, components and an installation folder. A Start menu entry is always created; the desktop shortcut is selected by default. Launch Kern from the completion page. Setup only installs or upgrades; it does not offer maintenance/uninstall actions. Existing MSI installations are migrated when installation is confirmed, keeping the original path and data.
@@ -83,9 +82,9 @@ Public stable Releases contain only `Kern-<version>-windows-amd64-setup.exe` and
 
 ## Publish a tag
 
-The [Windows Release workflow](.github/workflows/release.yml) runs on `v*` tag pushes and supports manual runs for existing tags. Accepted examples are `v0.1.0` and `v0.1.0-rc.1`; versions must fit the current version-field range `255.255.65535` and cannot contain `+build` metadata. The workflow resolves the tag to a commit and uses that same commit for both build and publication. Its version is injected into GUI, CLI/MCP, the About view, Windows resources and package names.
+The [Windows Release workflow](.github/workflows/release.yml) runs on `v*` tag pushes and supports manual runs for existing tags. Accepted examples are `v0.1.0` and `v0.1.0-rc.1`; versions must fit the current version-field range `255.255.65535` and cannot contain `+build` metadata. The workflow resolves the tag to a commit and uses that same commit for both build and publication. Its version is injected into GUI, HTTP MCP, the About view, Windows resources and package names.
 
-1. Commit source, workflows, scripts, public guides, skills, integrations, the license and lockfiles. Do not commit generated `dist/`, `release/` or test data.
+1. Commit source, workflows, scripts, public guides, skills, the license and lockfiles. Do not commit generated `dist/`, `release/` or test data.
 2. Push the branch containing the workflow first, then push the tag separately:
 
    ```sh
@@ -94,7 +93,7 @@ The [Windows Release workflow](.github/workflows/release.yml) runs on `v*` tag p
    git push origin v0.1.0
    ```
 
-3. The Windows job builds the production executables once (including TypeScript checking), runs frontend and Go unit tests, then packages and verifies the artifacts with `test-release.mjs --package-only`, `test-cli.mjs` and `test-mcp.mjs --offline-only`. Only stable releases need NSIS. CI does not launch a desktop, install WebView2, build an old MSI or exercise upgrades.
+3. The Windows job builds the production executables once (including TypeScript checking), runs frontend and Go unit tests, then packages and verifies the artifacts with `test-release.mjs --package-only`. Only stable releases need NSIS. CI does not launch a desktop, install WebView2, build an old MSI or exercise upgrades.
 4. Only after success does the publish job upload the portable ZIP and stable-version setup EXE. Prereleases upload only ZIP and are marked accordingly. The Release stays a draft until the remote file list, sizes and SHA-256 digests match the verified local packages. For a new draft, use the release ID from GitHub's create response; for an existing draft, look up the exact tag in the authenticated list. Upload, verify and publish by that ID, keeping matching attachments on retry. If only the publish job failed and the build artifact has not expired, select **Re-run failed jobs** in the original run to reuse the same packages.
 5. After confirming the new Release is public and complete, delete lower SemVer Releases and their attachments, keeping Git tags and source history. Publication is serialized across versions, and late older builds are rejected. Build, upload or verification failures preserve old Releases. If cleanup alone fails, rerun the publish job: it verifies the already-published packages and continues cleanup without overwriting them. Unrelated tags and unpublished drafts are excluded. GitHub's automatic Source code ZIP/TAR.GZ links cannot be removed through the attachment API.
 
@@ -120,4 +119,4 @@ Performance methodology remains in the measurement guide, and current support de
 
 ## License and changes
 
-Kern uses [Apache-2.0](LICENSE). Keep changes focused, describe observable behavior, and record the checks you actually ran. For fixes affecting note content, verify preservation through the relevant real desktop or CLI/MCP entry. Documentation and visual-asset changes use link, data and rendering checks instead of unrelated business tests.
+Kern uses [Apache-2.0](LICENSE). Keep changes focused, describe observable behavior, and record the checks you actually ran. For fixes affecting note content, verify preservation through the relevant real desktop or HTTP MCP entry. Documentation and visual-asset changes use link, data and rendering checks instead of unrelated business tests.

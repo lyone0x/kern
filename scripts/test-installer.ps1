@@ -150,8 +150,7 @@ try {
   Seed-Data
   if($Interactive){Install-Wizard '2052' 'zh'}else{$process=Run-Setup '2052' -Silent;Wait-Exit $process}
   Assert-Installed
-  $info=& (Join-Path $app 'kern-cli.exe') --version|ConvertFrom-Json
-  if($LASTEXITCODE -ne 0 -or $info.data.version -ne $version){throw 'Installed CLI version mismatch'}
+  if((Get-Item (Join-Path $app 'kern.exe')).VersionInfo.ProductVersion -ne $version){throw 'Installed version mismatch'}
   [void](Start-Process (Join-Path $shell 'Desktop/Kern.lnk') -PassThru);Assert-Launch
   [void](Start-Process (Join-Path $shell 'Programs/Kern/Kern.lnk') -PassThru);Assert-Launch
   Write-Output 'PASS install: exact payload, independent uninstall.exe, both shortcuts launch, Windows/Geek DisplayIcon and PE icons'

@@ -13,10 +13,12 @@ const payload = (doc: Document): DocumentPayload => ({ ...doc, newline: doc.newl
 
 import { desktopAgent } from './wailsAgent'
 import { desktopUpdate } from './wailsUpdate'
+import { desktopMCP } from './wailsMcp'
 
 export class WailsPlatform implements Platform {
   readonly agent = desktopAgent
   readonly updates = desktopUpdate
+  readonly mcp = desktopMCP
   readonly kind = 'wails' as const
   private persistence: Promise<void> = Promise.resolve()
 
@@ -69,7 +71,7 @@ export class WailsPlatform implements Platform {
     return result
   }
   updateConfig(config: AppConfig) {
-    return this.persist(async () => { await (await services())[1].UpdateConfig({ ...config, checkUpdates: config.checkUpdates ?? true }) })
+    return this.persist(async () => { await (await services())[1].UpdateConfig({ ...config, checkUpdates: config.checkUpdates ?? true, mcpHttp: { enabled: false, port: 27182, token: '' } }) })
   }
   saveSession(session: SavedSession) {
     return this.persist(async () => {

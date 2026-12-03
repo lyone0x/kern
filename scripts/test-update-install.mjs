@@ -1,3 +1,7 @@
+import net from 'node:net'
+import {randomBytes} from 'node:crypto'
+import {httpMcpClient} from './test-support/http-mcp-client.mjs'
+import {toolArguments} from './test-support/tool-request.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -67,7 +71,8 @@ try {
     fs.mkdirSync(notes, { recursive: true })
     const note = path.join(notes, 'human.md'), back = path.join(notes, 'second.md')
     fs.writeFileSync(note, '# Update test\noriginal\n'); fs.writeFileSync(back, '# Other\nsecond\n')
-    const originalConfig = { roots: [notes], autoSave: false, checkUpdates: false, theme: 'dark', width: 'wide' }
+    const reservation=net.createServer();await new Promise(r=>reservation.listen(0,'127.0.0.1',r));const mcpPort=reservation.address().port;await new Promise(r=>reservation.close(r));
+    const originalConfig = { mcpHttp:{enabled:true,port:mcpPort,token:randomBytes(32).toString('hex')}, roots: [notes], checkUpdates: false, theme: 'dark', width: 'wide' }
     fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify(originalConfig))
     fs.writeFileSync(path.join(data, 'session.json'), JSON.stringify({ tabs: [note, back], activePath: note, collapsedRoots: [notes] }))
     // Exercise a prior decision to omit the optional desktop shortcut.
@@ -81,18 +86,16 @@ try {
     proc = launch(); c = await connected()
     const integrity = pid => Number(run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.resolve('scripts/test-support/process-integrity.ps1'), '-OwnerId', String(pid)]).trim())
     const originalIntegrity = integrity(proc.pid)
-    const cli = (args, code) => {
-      const result = spawnSync(path.join(app, 'kern-cli.exe'), ['cli', ...args], { env, encoding: 'utf8', windowsHide: true, timeout: 20000 })
-      const parsed = JSON.parse(result.stdout)
-      if (code) { assert.equal(parsed.ok, false, result.stdout); assert.equal(parsed.error.code, code); return parsed.error }
-      assert.equal(result.status, 0, result.stdout + result.stderr); assert.equal(parsed.ok, true); return parsed.data
+    const cli = async (args, code) => {
+      const client = await httpMcpClient(`http://127.0.0.1:${mcpPort}/mcp`,originalConfig.mcpHttp.token)
+      try { const {name,args:values}=toolArguments(args);return await client.tool(name,values,code) } finally { await client.close() }
     }
     const button = label => clickControl(c, { text: label })
     const about = async () => { if (!await c.evaluate(() => !!document.querySelector('.about-popover'))) await clickControl(c, { selector: '[data-popover-anchor="about"]' }) }
     const confirmUpdate = () => requestUpdateConfirmation(c, {
       request: async () => {
         // A new request must observe its own response, not a toast from the
-        // preceding intentional checksum/CLI/read-only failure.
+        // preceding intentional checksum/read-only failure.
         if (await c.evaluate(() => !!document.querySelector('.toast'))) {
           await clickControl(c, { selector: '[aria-label="关闭提示"]' })
           await c.wait(() => !document.querySelector('.toast'))
@@ -110,9 +113,9 @@ try {
     if (scenario === 'success') {
       await c.key('/', 'Slash', 191, 2); await c.wait(() => !!document.querySelector('.source-editor .cm-content'))
       await c.evaluate(() => document.querySelector('.source-editor .cm-content').focus()); await c.key('End', 'End', 35, 2); await c.text('saved upgrade draft')
-      task = cli(['task', 'create', '--name', '更新后审阅'])
-      const read = cli(['doc', 'outline', '--path', note, '--task-id', task.id])
-      proposal = cli(['doc', 'patch', '--path', note, '--task-id', task.id, '--section-id', 'sec:Update test#1', '--op', 'replace', '--content', 'proposal after upgrade', '--expected-version', read.version])
+      task = await cli(['task', 'create', '--name', '更新后审阅'])
+      const read = await cli(['doc', 'outline', '--path', note, '--task-id', task.id])
+      proposal = await cli(['doc', 'patch', '--path', note, '--task-id', task.id, '--section-id', 'sec:Update test#1', '--op', 'replace', '--content', 'proposal after upgrade', '--expected-version', read.version])
       assert.equal(proposal.status, 'staged'); assert.equal(hash(note), originalNote)
       await c.wait(id => document.querySelector('[data-agent-review]')?.dataset.agentReview === id, proposal.activityId)
       await c.click('[aria-label="空间总览 (Ctrl+Shift+A)"]'); await c.wait(() => !!document.querySelector('#space-overview'))
@@ -126,19 +129,13 @@ try {
     await about(); await button('检查更新'); await c.wait(() => document.querySelector('[data-update-state]')?.dataset.updateState === 'available')
     await button('下载安装包'); await c.wait(() => document.querySelector('[data-update-state]')?.dataset.updateState === 'ready')
     if (scenario === 'success') {
-      client = await mcpClient(path.join(app, 'kern-cli.exe'))
-      await button('重启并更新'); await c.wait(() => document.body.textContent.includes('CLI/MCP'))
-      assert.equal(proc.exitCode, null); assert(!await c.evaluate(() => !!document.querySelector('.dialog-actions')))
-      await client.close(); client = undefined
       const file = path.join(data, 'updates', name), valid = fs.readFileSync(file)
       const altered = Buffer.from(valid); altered[Math.floor(altered.length / 2)] ^= 1
       fs.writeFileSync(file, altered); assert.equal(fs.statSync(file).size, valid.length)
       await button('重启并更新'); await c.wait(() => document.querySelector('[data-update-state]')?.dataset.updateState === 'error'); assert.equal(proc.exitCode, null)
       fs.writeFileSync(file, valid); await button('下载安装包'); await c.wait(() => document.querySelector('[data-update-state]')?.dataset.updateState === 'ready')
       await confirmUpdate()
-      cli(['doc', 'create', '--path', path.join(notes, 'must-not-exist.md')], 'UPDATE_BUSY')
-      const busyMcp = spawnSync(path.join(app, 'kern-cli.exe'), ['mcp'], { env, encoding: 'utf8', windowsHide: true, timeout: 10000 })
-      assert.equal(busyMcp.status, 2); assert.equal(busyMcp.stdout, ''); assert(busyMcp.stderr.trim())
+      await cli(['doc', 'create', '--path', path.join(notes, 'must-not-exist.md')], 'UPDATE_BUSY')
       await button('取消'); assert(!fs.existsSync(path.join(notes, 'must-not-exist.md')))
       assert((await c.evaluate(() => document.querySelector('.source-editor').textContent)).includes('saved upgrade draft'))
       // A real read-only destination must stop the close/install flow.
@@ -176,12 +173,12 @@ try {
     }, 'Installation outcome not confirmed')
     if (scenario === 'not-ready') assert(job.message.includes('确认启动'), JSON.stringify(job))
     const expected = scenario === 'success' ? next : previous
-    assert.equal(JSON.parse(run(path.join(app, 'kern-cli.exe'), ['--version'])).data.version, expected)
+
     const reopened = owners().find(x => x.ExecutablePath === path.join(app, 'kern.exe'))
     assert(reopened, 'Owned reopened GUI missing')
     assert.equal(integrity(reopened.ProcessId), originalIntegrity, 'Updater changed process integrity level')
-    assert.equal(cli(['workspace', 'info']).mode, 'online', 'Normal CLI must reach restarted desktop')
-    if (originalIntegrity === 8192) console.log('PASS restarted GUI: Medium Integrity and normal CLI Named Pipe connection')
+    assert.equal((await cli(['workspace', 'info'])).mode, 'online', 'HTTP MCP must reach restarted desktop')
+    if (originalIntegrity === 8192) console.log('PASS restarted GUI: Medium Integrity and HTTP MCP connection')
     else console.log(`LIMIT integrity: launching test process has RID ${originalIntegrity}; elevation unchanged, Medium Integrity not verified`)
     await about(); assert.equal(await c.evaluate(() => document.querySelector('.about-brand span').textContent), expected)
     assert(!fs.existsSync(path.join(shell, 'Desktop/Kern.lnk'))); assert(fs.existsSync(path.join(shell, 'Programs/Kern/Kern.lnk')))
@@ -195,10 +192,12 @@ try {
     assert.equal(hash(note), committedNote, 'Installation changed the last explicitly saved draft')
     assert.equal(hash(back), originalBackground); assert.deepEqual(fs.readdirSync(notes).sort(), ['human.md', 'second.md'])
     if (scenario === 'success') {
+      assert(!fs.existsSync(path.join(app,'kern-cli.exe')),'retired CLI left in new installation')
+      assert(!fs.existsSync(path.join(app,'integrations/install-agent.ps1')),'retired integration script left in new installation')
       assert(fs.readFileSync(note, 'utf8').includes('saved upgrade draft'))
       await c.wait(id => document.querySelector('[data-agent-review]')?.dataset.agentReview === id, proposal.activityId)
-      assert(cli(['task', 'list']).some(t => t.id === task.id && t.paused))
-      cli(['doc', 'create', '--path', path.join(notes, 'still-paused.md')], 'AGENT_PAUSED')
+      assert((await cli(['task', 'list'])).some(t => t.id === task.id && t.paused))
+      await cli(['doc', 'create', '--path', path.join(notes, 'still-paused.md')], 'AGENT_PAUSED')
       assert(!fs.existsSync(path.join(notes, 'still-paused.md')))
       // Saving the human draft changes the proposal's base; it must be refused.
       await button('接受'); await c.wait(() => document.querySelector('[data-agent-review]')?.textContent.includes('磁盘版本'))

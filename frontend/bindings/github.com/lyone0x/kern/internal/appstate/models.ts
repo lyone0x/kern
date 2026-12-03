@@ -6,6 +6,7 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 export class Config {
+    "mcpHttp": MCPHTTPConfig;
     "theme": string;
     "width": string;
     "fontSize": number;
@@ -18,6 +19,9 @@ export class Config {
 
     /** Creates a new Config instance. */
     constructor($$source: Partial<Config> = {}) {
+        if (!("mcpHttp" in $$source)) {
+            this["mcpHttp"] = (new MCPHTTPConfig());
+        }
         if (!("theme" in $$source)) {
             this["theme"] = "";
         }
@@ -53,16 +57,49 @@ export class Config {
      * Creates a new Config instance from a string or object.
      */
     static createFrom($$source: any = {}): Config {
-        const $$createField5_0 = $$createType0;
-        const $$createField6_0 = $$createType0;
+        const $$createField0_0 = $$createType0;
+        const $$createField6_0 = $$createType1;
+        const $$createField7_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("mcpHttp" in $$parsedSource) {
+            $$parsedSource["mcpHttp"] = $$createField0_0($$parsedSource["mcpHttp"]);
+        }
         if ("roots" in $$parsedSource) {
-            $$parsedSource["roots"] = $$createField5_0($$parsedSource["roots"]);
+            $$parsedSource["roots"] = $$createField6_0($$parsedSource["roots"]);
         }
         if ("agentAllowedRoots" in $$parsedSource) {
-            $$parsedSource["agentAllowedRoots"] = $$createField6_0($$parsedSource["agentAllowedRoots"]);
+            $$parsedSource["agentAllowedRoots"] = $$createField7_0($$parsedSource["agentAllowedRoots"]);
         }
         return new Config($$parsedSource as Partial<Config>);
+    }
+}
+
+export class MCPHTTPConfig {
+    "enabled": boolean;
+    "port": number;
+    "token": string;
+
+    /** Creates a new MCPHTTPConfig instance. */
+    constructor($$source: Partial<MCPHTTPConfig> = {}) {
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+        if (!("port" in $$source)) {
+            this["port"] = 0;
+        }
+        if (!("token" in $$source)) {
+            this["token"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPHTTPConfig instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPHTTPConfig {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MCPHTTPConfig($$parsedSource as Partial<MCPHTTPConfig>);
     }
 }
 
@@ -118,11 +155,11 @@ export class Session {
      * Creates a new Session instance from a string or object.
      */
     static createFrom($$source: any = {}): Session {
-        const $$createField0_0 = $$createType0;
-        const $$createField2_0 = $$createType0;
-        const $$createField3_0 = $$createType0;
-        const $$createField4_0 = $$createType0;
-        const $$createField9_0 = $$createType1;
+        const $$createField0_0 = $$createType1;
+        const $$createField2_0 = $$createType1;
+        const $$createField3_0 = $$createType1;
+        const $$createField4_0 = $$createType1;
+        const $$createField9_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tabs" in $$parsedSource) {
             $$parsedSource["tabs"] = $$createField0_0($$parsedSource["tabs"]);
@@ -181,5 +218,6 @@ export class Window {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = Window.createFrom;
+const $$createType0 = MCPHTTPConfig.createFrom;
+const $$createType1 = $Create.Array($Create.Any);
+const $$createType2 = Window.createFrom;

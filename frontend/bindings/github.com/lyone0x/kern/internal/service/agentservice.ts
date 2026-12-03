@@ -10,7 +10,7 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as agent$0 from "../agent/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as cli$0 from "../cli/models.js";
+import * as toolcall$0 from "../toolcall/models.js";
 
 export function AnswerProbe(id: string, status: agent$0.Human): $CancellablePromise<void> {
     return $Call.ByID(2017978724, id, status);
@@ -30,7 +30,7 @@ export function GetSessionState(): $CancellablePromise<agent$0.State> {
     });
 }
 
-export function InspectActivity(id: string): $CancellablePromise<cli$0.Inspection> {
+export function InspectActivity(id: string): $CancellablePromise<toolcall$0.Inspection> {
     return $Call.ByID(1922433593, id).then(($result: any) => {
         return $$createType1($result);
     });
@@ -62,4 +62,4 @@ export function TakeOverToHuman(id: string): $CancellablePromise<void> {
 
 // Private type creation functions
 const $$createType0 = agent$0.State.createFrom;
-const $$createType1 = cli$0.Inspection.createFrom;
+const $$createType1 = toolcall$0.Inspection.createFrom;

@@ -12,16 +12,23 @@ import (
 	"github.com/lyone0x/kern/internal/platform"
 )
 
+type MCPHTTPConfig struct {
+	Enabled bool   `json:"enabled"`
+	Port    int    `json:"port"`
+	Token   string `json:"token"`
+}
+
 type Config struct {
-	Theme             string   `json:"theme"`
-	Width             string   `json:"width"`
-	FontSize          int      `json:"fontSize"`
-	CheckUpdates      bool     `json:"checkUpdates"`
-	ShowHidden        bool     `json:"showHidden"`
-	Roots             []string `json:"roots"`
-	AgentAllowedRoots []string `json:"agentAllowedRoots"`
-	LargeFileBytes    int      `json:"largeFileBytes"`
-	LargeFileLines    int      `json:"largeFileLines"`
+	MCPHTTP           MCPHTTPConfig `json:"mcpHttp"`
+	Theme             string        `json:"theme"`
+	Width             string        `json:"width"`
+	FontSize          int           `json:"fontSize"`
+	CheckUpdates      bool          `json:"checkUpdates"`
+	ShowHidden        bool          `json:"showHidden"`
+	Roots             []string      `json:"roots"`
+	AgentAllowedRoots []string      `json:"agentAllowedRoots"`
+	LargeFileBytes    int           `json:"largeFileBytes"`
+	LargeFileLines    int           `json:"largeFileLines"`
 }
 type Window struct {
 	X         int  `json:"x"`
@@ -72,7 +79,7 @@ func New(dir string) (*Store, error) {
 }
 func (s *Store) Dir() string { return s.dir }
 func DefaultConfig() Config {
-	return Config{Theme: "light", Width: "standard", FontSize: 15, CheckUpdates: true, Roots: []string{}, AgentAllowedRoots: []string{}, LargeFileBytes: 524288, LargeFileLines: 5000}
+	return Config{MCPHTTP: MCPHTTPConfig{Port: 27182}, Theme: "light", Width: "standard", FontSize: 15, CheckUpdates: true, Roots: []string{}, AgentAllowedRoots: []string{}, LargeFileBytes: 524288, LargeFileLines: 5000}
 }
 func DefaultSession() Session {
 	return Session{Tabs: []string{}, CollapsedRoots: []string{}, LeftOpen: true, RightOpen: true, LeftWidth: 236, RightWidth: 210, Window: Window{Width: 1280, Height: 820}}

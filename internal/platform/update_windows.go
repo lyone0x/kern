@@ -67,7 +67,7 @@ func CheckInstallationUpdate(executable string) error {
 	return e
 }
 
-// Existing CLI/MCP processes hold a loaded image; test write access before any
+// Loaded program images require a write-access check before any
 // application file is changed. No process is terminated to obtain this access.
 func CheckExecutableAvailable(path string) error {
 	name, e := windows.UTF16PtrFromString(path)
@@ -76,7 +76,7 @@ func CheckExecutableAvailable(path string) error {
 	}
 	handle, e := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING, 0, 0)
 	if e != nil {
-		return errs.New("UPDATE_BUSY", "请先关闭正在使用 Kern 的 CLI/MCP 会话，再重试更新。", nil)
+		return errs.New("UPDATE_BUSY", "程序文件仍被占用，请关闭相关 Kern 进程后重试更新。", nil)
 	}
 	return windows.CloseHandle(handle)
 }

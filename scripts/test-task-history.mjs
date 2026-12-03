@@ -5,7 +5,7 @@ import { desktop } from './test-support/desktop.mjs'
 import { mcpClient } from './test-support/mcp-client.mjs'
 
 await desktop(9271,async({c,cli,dir,data,note,back,fresh,raw,button,restart,delay})=>{
- const client=await mcpClient(path.join(dir,'kern-cli.exe'))
+ let client=await mcpClient(dir)
  const overview=async()=>{await c.click('[aria-label="空间总览 (Ctrl+Shift+A)"]');await c.wait(()=>!!document.querySelector('#space-overview'))}
  const enter=async id=>{if(!await c.evaluate(()=>!!document.querySelector('#space-overview')))await overview();await c.click(`[data-space-card="${id}"]`);await c.wait(()=>!document.querySelector('#space-overview'))}
  const menu=async()=>{await c.click('[aria-label="任务写入控制"]');await c.wait(()=>!!document.querySelector('.popover [role="menuitem"]'))}
@@ -26,11 +26,9 @@ await desktop(9271,async({c,cli,dir,data,note,back,fresh,raw,button,restart,dela
   await enter(done.id);await c.wait(()=>document.querySelector('.agent-snapshot')?.textContent.includes('completed body'))
   await enter(paused.id);await menu();await toggle('暂停此任务写入','恢复此任务写入');await toggle('暂停全部写入','恢复全部写入');await closeMenu();await enter('editor')
   const unchanged=fs.readFileSync(note)
-  c=await restart(async()=>{
-    cli(['doc','create','--path',path.join(dir,'Notes/offline-paused.md')],'AGENT_PAUSED')
-    await client.tool('doc_create',{path:path.join(dir,'Notes/offline-paused.md'),content:'blocked',task_id:paused.id},'AGENT_PAUSED')
-    assert.equal(cli(['workspace','info']).mode,'offline')
-  },{discard:true})
+  await client.close()
+  c=await restart(async()=>{ await assert.rejects(mcpClient(dir)) },{discard:true})
+  client=await mcpClient(dir)
   assert.equal(await c.evaluate(()=>!!document.querySelector('[aria-label="文档编辑区"]:not(.pane-hidden)')),true)
   await c.wait(id=>document.querySelector('[data-agent-review]')?.dataset.agentReview===id,suggestion.activityId)
   assert.deepEqual(fs.readFileSync(note),unchanged)
@@ -45,26 +43,26 @@ await desktop(9271,async({c,cli,dir,data,note,back,fresh,raw,button,restart,dela
   await enter('editor');await button('接受','[data-agent-review]');await c.wait(()=>!document.querySelector('[data-agent-review]'))
   assert.deepEqual(fs.readFileSync(note),unchanged)
   // Kill only the owned fixture after accepting into an unsaved draft.
-  c=await restart(undefined,{crash:true})
+  c=await restart(undefined,{crash:true});client=await mcpClient(dir)
   await c.wait(id=>document.querySelector('[data-agent-review]')?.dataset.agentReview===id,suggestion.activityId)
   assert((await c.evaluate(()=>document.querySelector('[data-agent-review]').textContent)).includes('建议已恢复'))
   assert.deepEqual(fs.readFileSync(note),unchanged)
   await button('接受','[data-agent-review]');await c.wait(()=>!document.querySelector('[data-agent-review]'));await saved()
   assert(fs.readFileSync(note,'utf8').includes('restored proposal'))
-  c=await restart();await delay(150);assert.equal(await c.evaluate(()=>!!document.querySelector('[data-agent-review]')),false)
+  c=await restart();client=await mcpClient(dir);await delay(150);assert.equal(await c.evaluate(()=>!!document.querySelector('[data-agent-review]')),false)
   console.log('PASS normal restart restores archive, pauses and proposal; accepted unsaved proposal survives owned crash; explicit save retires recovery')
 
   const corrupt=await client.tool('task_create',{name:'损坏恢复'})
   await type('LOCAL');const corrupted=await patch(corrupt,'corruption proposal')
   const payload=path.join(data,'agent/proposals',corrupted.activityId+'.json'),original=fs.readFileSync(payload)
-  c=await restart(()=>fs.writeFileSync(payload,'broken'),{discard:true})
+  c=await restart(()=>fs.writeFileSync(payload,'broken'),{discard:true});client=await mcpClient(dir)
   await c.wait(()=>document.querySelector('[data-agent-review]')?.textContent.includes('不可读'))
   assert.equal(await c.evaluate(()=>[...document.querySelectorAll('[data-agent-review] button')].find(b=>b.textContent==='接受').disabled),true)
   assert.equal(fs.readFileSync(payload,'utf8'),'broken')
   fs.writeFileSync(payload,original);await button('重试恢复','[data-agent-review]');await c.wait(()=>[...document.querySelectorAll('[data-agent-review] button')].some(b=>b.textContent==='接受'&&!b.disabled))
   await button('保留当前','[data-agent-review]');await c.wait(()=>!document.querySelector('[data-agent-review]'))
   const manifest=path.join(data,'agent/session.json'),backup=fs.readFileSync(manifest)
-  c=await restart(()=>fs.writeFileSync(manifest,'broken'))
+  c=await restart(()=>fs.writeFileSync(manifest,'broken'));client=await mcpClient(dir)
   await c.wait(()=>!!document.querySelector('[data-agent-recovery]'))
   cli(['doc','create','--path',path.join(dir,'Notes/no.md')],'TASK_STATE_FAILED')
   assert.equal(fs.readFileSync(manifest,'utf8'),'broken')
@@ -73,7 +71,7 @@ await desktop(9271,async({c,cli,dir,data,note,back,fresh,raw,button,restart,dela
 
   const conflict=await client.tool('task_create',{name:'旧版本审阅'})
   await type('DRAFT');const old=await patch(conflict,'stale proposal')
-  c=await restart(()=>fs.writeFileSync(note,'# A\nexternal newer\n# B\nkept\n'),{discard:true})
+  c=await restart(()=>fs.writeFileSync(note,'# A\nexternal newer\n# B\nkept\n'),{discard:true});client=await mcpClient(dir)
   await c.wait(id=>document.querySelector('[data-agent-review]')?.dataset.agentReview===id,old.activityId)
   await button('接受','[data-agent-review]');await c.wait(()=>document.querySelector('[data-agent-review]')?.textContent.includes('磁盘版本'))
   assert.equal(fs.readFileSync(note,'utf8'),'# A\nexternal newer\n# B\nkept\n')
@@ -94,7 +92,7 @@ await desktop(9271,async({c,cli,dir,data,note,back,fresh,raw,button,restart,dela
   const absent=path.join(dir,'Notes/interrupted.md')
   const request=client.request('tools/call',{name:'doc_create',arguments:{path:absent,content:'must not replay',task_id:interrupted.id}})
   await c.wait(()=>window.historyHeld.length>0)
-  c=await restart(undefined,{crash:true});const stopped=await request.promise;assert(stopped.error||stopped.result?.isError)
+  const rejected=request.promise.then(r=>assert(r.error||r.result?.isError),()=>{});c=await restart(undefined,{crash:true});await rejected;client=await mcpClient(dir)
   assert(!fs.existsSync(absent))
   await enter(interrupted.id);await c.wait(()=>document.querySelector('[data-task-status]')?.textContent==='已中断')
   assert.equal(await c.evaluate(()=>!!document.querySelector('.space-entry.is-running')),false)

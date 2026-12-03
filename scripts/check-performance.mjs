@@ -29,7 +29,8 @@ assert(editor.largeBytes >= 524288 && editor.largeLines >= 5000, 'large-file fix
 measure('Fresh GUI to restored body / ms', [release.coldInteractiveMs], 1, '<=350', v => v <= 350)
 measure('Second instance to body / ms', [release.secondReadyMs], 1, '<=80', v => v <= 80)
 measure('GUI + WebView2 private working set / MB', [release.memory.privateWorkingSetBytes/1e6], 1, '<=120', v => v <= 120)
-for (const name of ['read', 'outline', 'patch']) {
+// Archived pre-HTTP measurements may still include CLI samples.
+if (release.cliMs) for (const name of ['read', 'outline', 'patch']) {
   measure(`Offline CLI ${name} / ms`, release.cliMs[name], 5, '<=30', v => v <= 30)
 }
 measure('Quick open first 50 / ms', editor.quick10000, 5, '<=15', v => v <= 15)

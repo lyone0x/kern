@@ -7,6 +7,7 @@ import { IconButton } from '../../ui/Button'
 import { actionLabels, activityLabels, fileName, recordsForTask, taskStatus } from './taskPresentation'
 import type { AgentState, AgentTask } from '../../platform/agentContract'
 import { RecoveryNotice } from './RecoveryNotice'
+import { MCPControls } from './MCPControls'
 import './space.css'
 
 function TaskCard({ task, session, current }: { task?: AgentTask; session: AgentState; current: boolean }) {
@@ -31,7 +32,7 @@ export function SpaceOverview() {
   const session = useAgent(s => s.session)
   useEffect(() => { root.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true }) }, [])
   return <section id="space-overview" className="space-overview inset-card" aria-label="空间总览" ref={root}>
-    <div className="panel-header"><strong>{history ? '任务历史' : '空间总览'}</strong><div className="panel-actions"><button className="small-button" aria-pressed={history} onClick={() => setHistory(v => !v)}>{history ? '返回总览' : '任务历史'}</button><IconButton label="返回当前空间" onClick={() => toggleOverview(false)}><X size={14} /></IconButton></div></div>
+    <div className="panel-header"><strong>{history ? '任务历史' : '空间总览'}</strong><div className="panel-actions"><MCPControls /><button className="small-button" aria-pressed={history} onClick={() => setHistory(v => !v)}>{history ? '返回总览' : '任务历史'}</button><IconButton label="返回当前空间" onClick={() => toggleOverview(false)}><X size={14} /></IconButton></div></div>
     <RecoveryNotice />
     <div className="space-grid" onKeyDown={event => {
       if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return

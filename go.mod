@@ -3,7 +3,6 @@ module github.com/lyone0x/kern
 go 1.26.0
 
 require (
-	github.com/Microsoft/go-winio v0.6.2
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/modelcontextprotocol/go-sdk v1.6.1
 	github.com/sergi/go-diff v1.4.0

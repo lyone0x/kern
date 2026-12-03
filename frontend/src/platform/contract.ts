@@ -70,6 +70,7 @@ export type SaveResult = Partial<DocumentPayload> & { modTime: number }
 export interface Platform {
   readonly agent?: import('./agentContract').AgentPort
   readonly updates?: import('./updateContract').UpdatePort
+  readonly mcp?: import('./mcpContract').MCPPort
   readonly kind: 'browser-preview' | 'wails'
   saveDocument(document: DocumentPayload, saveAs?: boolean): Promise<SaveResult | null>
   searchContent(documents: DocumentPayload[], query: string, signal?: AbortSignal, onFirstPage?: (matches: SearchMatch[]) => void): Promise<SearchResults>

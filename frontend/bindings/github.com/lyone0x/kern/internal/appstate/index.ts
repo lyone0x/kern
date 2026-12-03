@@ -3,6 +3,7 @@
 
 export {
     Config,
+    MCPHTTPConfig,
     Session,
     Window
 } from "./models.js";

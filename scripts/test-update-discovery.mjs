@@ -1,3 +1,4 @@
+import {binaryVersion} from './test-support/binary-version.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,9 +14,7 @@ const assets=fs.readdirSync('release')
 const bundle={installed:assets.find(n=>n.endsWith('-setup.exe')),portable:assets.find(n=>n.endsWith('-portable.zip'))}
 assert(bundle.portable,'Build an actual release ZIP before this test')
 const executableDir=process.env.KERN_TEST_EXECUTABLE_DIR ?? fileURLToPath(new URL('../dist/',import.meta.url))
-const info=spawnSync(path.join(executableDir,'kern-cli.exe'),['--version'],{encoding:'utf8',windowsHide:true})
-assert.equal(info.status,0,info.stderr)
-const current=JSON.parse(info.stdout).data.version
+const current=binaryVersion(path.join(executableDir,'kern.exe'))
 const [major,minor,patch]=current.split(/[.-]/).slice(0,3).map(Number)
 assert([major,minor,patch].every(Number.isSafeInteger),'versioned executable required')
 const newer=`${major}.${minor+1}.0`,older='0.0.0'
