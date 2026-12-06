@@ -115,7 +115,7 @@ try {
       await c.evaluate(() => document.querySelector('.source-editor .cm-content').focus()); await c.key('End', 'End', 35, 2); await c.text('saved upgrade draft')
       task = await cli(['task', 'create', '--name', '更新后审阅'])
       const read = await cli(['doc', 'outline', '--path', note, '--task-id', task.id])
-      proposal = await cli(['doc', 'patch', '--path', note, '--task-id', task.id, '--section-id', 'sec:Update test#1', '--op', 'replace', '--content', 'proposal after upgrade', '--expected-version', read.version])
+      proposal = await cli(['doc', 'patch', '--path', note, '--task-id', task.id, '--section-id', 'sec:Update test#1', '--op', 'replace_body', '--content', 'proposal after upgrade', '--expected-version', read.version])
       assert.equal(proposal.status, 'staged'); assert.equal(hash(note), originalNote)
       await c.wait(id => document.querySelector('[data-agent-review]')?.dataset.agentReview === id, proposal.activityId)
       await c.click('[aria-label="空间总览 (Ctrl+Shift+A)"]'); await c.wait(() => !!document.querySelector('#space-overview'))

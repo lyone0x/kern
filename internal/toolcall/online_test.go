@@ -33,7 +33,7 @@ func TestOnlineWriteIsolationAndUndo(t *testing.T) {
 				data, _ := os.ReadFile(p)
 				a.Answer(probe.ID, agent.Human{Kind: state, Version: document.Version(data)})
 			}
-			args := []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace", "--content", "updated", "--expected-version", v}
+			args := []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace_body", "--content", "updated", "--expected-version", v}
 			if e = a.SetPaused(t.Context(), true); e != nil {
 				t.Fatal(e)
 			}

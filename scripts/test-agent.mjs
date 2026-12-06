@@ -3,7 +3,7 @@ import fs from 'node:fs';import assert from 'node:assert/strict';import {desktop
 await desktop(9251,async({c,cli,note,back,fresh,raw,button,delay})=>{
  // This regression exercises source editing; metadata now opens in preview.
  await c.key('/','Slash',191,2);await c.wait(()=>!!document.querySelector('.source-editor .cm-content'));
- const outline=p=>cli(['doc','outline','--path',p]),patch=(p,title,text,code)=>{const a=outline(p);return cli(['doc','patch','--path',p,'--section-id',a.sections.find(s=>s.title===title).section_id,'--op','replace','--content',text,'--expected-version',a.version],code)};
+ const outline=p=>cli(['doc','outline','--path',p]),patch=(p,title,text,code)=>{const a=outline(p);return cli(['doc','patch','--path',p,'--section-id',a.sections.find(s=>s.title===title).section_id,'--op','replace_body','--content',text,'--expected-version',a.version],code)};
  const type=async(text)=>{await c.evaluate(()=>document.querySelector('.cm-content').focus());await c.key('End','End',35,2);await c.text(text);await c.wait(t=>document.querySelector('.cm-content')?.textContent.includes(t),text)};
  assert.equal(cli(['doc','create','--path',fresh,'--content','# New']).status,'applied');assert.equal(patch(back,'Other','background updated').status,'applied');assert.equal(await c.evaluate(()=>document.querySelector('[role="tab"][aria-selected="true"]').title),note);
  assert.equal(patch(note,'A','visible update').status,'applied');await c.wait(()=>document.querySelector('.cm-content')?.textContent.includes('visible update'));await button('撤回','.editor-banner');await c.wait(()=>document.querySelector('.cm-content')?.textContent.includes('original'));assert.equal(fs.readFileSync(note,'utf8'),raw);

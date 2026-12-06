@@ -159,7 +159,7 @@ func mutationFlags(name string, args []string) (Mutation, error) {
 		f.StringVar(&m.Content, "content", "", "Initial content")
 	case "doc patch":
 		f.StringVar(&m.Section, "section-id", "", "Section ID from outline")
-		f.StringVar(&m.Op, "op", "", "replace, append, insert_after")
+		f.StringVar(&m.Op, "op", "", "replace (whole section), replace_body, rename (title), append, insert_after")
 		f.StringVar(&m.Content, "content", "", "Markdown text")
 	case "doc frontmatter":
 		f.StringVar(&set, "set", "", "JSON object of values to set")

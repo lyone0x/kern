@@ -20,7 +20,7 @@ func TestBoundedReadReassemblesUTF8AndKeepsVersion(t *testing.T) {
 	for {
 		raw, _ := json.Marshal(map[string]any{"path": "note.md", "offset": offset, "max_bytes": 65})
 		v, e := callBounded(context.Background(), tool, raw, func(context.Context, []string) (any, error) {
-			return map[string]any{"content": text, "version": "same"}, nil
+			return map[string]any{"content": text, "version": "same", "line_start": 7}, nil
 		})
 		if e != nil {
 			t.Fatal(e)
@@ -29,6 +29,9 @@ func TestBoundedReadReassemblesUTF8AndKeepsVersion(t *testing.T) {
 		chunk := m["content"].(string)
 		if len(chunk) > 65 || m["version"] != "same" {
 			t.Fatal(m)
+		}
+		if m["selection_complete"] != false || m["page_line_start"] != 7+strings.Count(text[:offset], "\n") || m["page_line_end"] != 7+strings.Count(text[:offset+len(chunk)-1], "\n") {
+			t.Fatal("incorrect selection/page metadata", m)
 		}
 		got += chunk
 		if !m["truncated"].(bool) {

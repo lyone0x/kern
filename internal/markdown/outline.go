@@ -69,6 +69,10 @@ func lineStarts(raw []byte) []int {
 	return starts
 }
 
+// LineCount uses the same source-line convention as outlines and ReadLines:
+// a trailing newline terminates a line; an empty document has one empty line.
+func LineCount(raw []byte) int { return len(lineStarts(raw)) }
+
 // ReadLines returns an inclusive, 1-based range and preserves the original terminators.
 func ReadLines(raw []byte, start, end int) ([]byte, error) {
 	return sliceLines(raw, lineStarts(raw), start, end)

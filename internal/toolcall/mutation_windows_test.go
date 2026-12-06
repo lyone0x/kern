@@ -35,7 +35,7 @@ func TestDesktopMutations(t *testing.T) {
 	if _, err = run("doc", "create", "--path", p); !codeIs(err, "ALREADY_EXISTS") {
 		t.Fatal(err)
 	}
-	patch := []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace", "--content", "new", "--expected-version", v}
+	patch := []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace_body", "--content", "new", "--expected-version", v}
 	if _, err = run(patch...); err != nil {
 		t.Fatal(err)
 	}

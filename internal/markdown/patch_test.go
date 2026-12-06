@@ -9,7 +9,7 @@ import (
 func TestPatchDirectBodyPreservesSubsectionsAndSetext(t *testing.T) {
 	s := "\ufeff---\r\ntitle: old\r\n---\r\n主题\r\n====\r\n旧正文\r\n## 子节\r\n子节内容\r\n# 邻章\n末尾"
 	for _, tc := range []struct{ op, text, old, new string }{
-		{"replace", "新正文\n第二行", "旧正文\r\n", "新正文\r\n第二行\r\n"}, {"append", "追加", "旧正文\r\n", "旧正文\r\n追加\r\n"}, {"insert_after", "## 增补\n说明", "子节内容\r\n", "子节内容\r\n## 增补\r\n说明\r\n"},
+		{"replace_body", "新正文\n第二行", "旧正文\r\n", "新正文\r\n第二行\r\n"}, {"append", "追加", "旧正文\r\n", "旧正文\r\n追加\r\n"}, {"insert_after", "## 增补\n说明", "子节内容\r\n", "子节内容\r\n## 增补\r\n说明\r\n"},
 	} {
 		got, err := PatchSection([]byte(s), "sec:主题#1", tc.op, tc.text)
 		if err != nil || !bytes.Equal(got, bytes.Replace([]byte(s), []byte(tc.old), []byte(tc.new), 1)) {
@@ -53,7 +53,7 @@ func TestLevelSixPatchPreservesSibling(t *testing.T) {
 	if err != nil || string(got) != "###### 同名\r\nkeep\r\n" {
 		t.Fatalf("read: %q %v", got, err)
 	}
-	result, err := PatchSection(raw, id, "replace", "changed")
+	result, err := PatchSection(raw, id, "replace_body", "changed")
 	if err != nil || !bytes.Equal(result, bytes.Replace(raw, []byte("keep"), []byte("changed"), 1)) {
 		t.Fatalf("patch: %q %v", result, err)
 	}

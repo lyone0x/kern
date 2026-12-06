@@ -24,6 +24,7 @@ type Edit struct {
 	Record        agent.Record
 	Before, After []byte
 	Mode          os.FileMode
+	Section       *markdown.Section
 }
 
 func codeIs(err error, code string) bool {
@@ -85,7 +86,24 @@ func prepare(t *target, m Mutation) (Edit, error) {
 	if !utf8.Valid(next) || bytes.IndexByte(next, 0) >= 0 {
 		return Edit{}, errs.New("BINARY_FILE", "内容必须是 UTF-8 文本。", nil)
 	}
-	return Edit{agent.Record{Action: m.Command, Path: t.path, Section: m.Section, Before: v, After: document.Version(next)}, old, next, mode}, nil
+	edit := Edit{Record: agent.Record{Action: m.Command, Path: t.path, Section: m.Section, Before: v, After: document.Version(next)}, Before: old, After: next, Mode: mode}
+	if m.Command == "doc patch" {
+		before, err := markdown.Parse(old)
+		if err != nil {
+			return Edit{}, err
+		}
+		after, err := markdown.Parse(next)
+		if err != nil {
+			return Edit{}, err
+		}
+		for i, section := range before.Sections {
+			if section.ID == m.Section && i < len(after.Sections) {
+				edit.Section = &after.Sections[i]
+				break
+			}
+		}
+	}
+	return edit, nil
 }
 
 // Check again at the commit point, including each sharing-lock retry. A new
@@ -156,11 +174,17 @@ func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, se
 		return nil, err
 	}
 	e.Record = agent.RecordContext(ctx, e.Record)
+	withSection := func(data map[string]any, key string) map[string]any {
+		if e.Section != nil {
+			data[key] = e.Section
+		}
+		return data
+	}
 	if e.Record.Before == e.Record.After {
 		if observer != nil {
 			observer.ObserveContext(ctx, m.Command, t.path, m.Section, e.Record.After)
 		}
-		return map[string]any{"path": t.path, "version": e.Record.After, "changed": false}, nil
+		return withSection(map[string]any{"path": t.path, "version": e.Record.After, "changed": false}, "section"), nil
 	}
 	hist := agent.NewHistory(dir)
 	if observer != nil {
@@ -179,7 +203,7 @@ func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, se
 		if observer != nil {
 			observer.RecordCall(ctx, r)
 		}
-		return map[string]any{"path": t.path, "version": r.Before, "activityId": r.ID, "status": "staged", "changed": false}, nil
+		return withSection(map[string]any{"path": t.path, "version": r.Before, "activityId": r.ID, "status": "staged", "changed": false}, "proposed_section"), nil
 	}
 	if session != nil {
 		hist = session.History
@@ -224,7 +248,7 @@ func writeNote(ctx context.Context, dir string, allowed []string, m Mutation, se
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"path": t.path, "version": r.After, "activityId": r.ID, "status": "applied", "changed": true}, nil
+	return withSection(map[string]any{"path": t.path, "version": r.After, "activityId": r.ID, "status": "applied", "changed": true}, "section"), nil
 }
 
 // Probe again after snapshot/temp-file IO, including every sharing-lock retry. A

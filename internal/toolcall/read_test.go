@@ -40,8 +40,11 @@ func TestReadRequiresAuthorizationAndPreservesBytes(t *testing.T) {
 	}{
 		{[]string{"doc", "read", "--path", elsewhere}, "OUT_OF_WORKSPACE"},
 		{[]string{"doc", "outline", "--path", filepath.Join(t.TempDir(), "note.md")}, "OUT_OF_WORKSPACE"},
-		{[]string{"doc", "read", "--path", inside, "--line-start", "2"}, "INVALID_RANGE"},
-		{[]string{"doc", "read", "--path", inside, "--line-start", "1", "--line-end", "3"}, "INVALID_RANGE"},
+		{[]string{"doc", "read", "--path", inside, "--line-start", "3"}, "INVALID_RANGE"},
+		{[]string{"doc", "read", "--path", inside, "--line-start", "2", "--line-end", "1"}, "INVALID_RANGE"},
+		{[]string{"doc", "read", "--path", inside, "--line-start", "0"}, "INVALID_RANGE"},
+		{[]string{"doc", "read", "--path", inside, "--line-end", "-1"}, "INVALID_RANGE"},
+		{[]string{"doc", "read", "--path", inside, "--line-end", "2", "--section-id", "sec:第一章#1"}, "INVALID_RANGE"},
 		{[]string{"doc", "read", "--path", inside, "--section-id", "sec:不存在#1"}, "SECTION_NOT_FOUND"},
 		{[]string{"doc", "patch", "--path", inside}, "UNSUPPORTED_COMMAND"},
 	} {

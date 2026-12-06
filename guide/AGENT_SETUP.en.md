@@ -63,6 +63,8 @@ Use `curl.exe` in Windows PowerShell. A healthy endpoint returns only `{"status"
 
 Closing Kern or disabling MCP stops access. Large text and list results include pagination; follow `next_offset`. Version checks and human draft protection apply to every write.
 
+After installing the section-editing fix, reconnect the client to refresh tool descriptions. For title-only changes use `doc_patch_section` with `rename` and title text as `content`. `replace` now replaces the complete heading and subtree; migrate old body-only replacements to `replace_body`. See the bundled [Kern skill](../skills/kern/SKILL.md) for editing and pagination details.
+
 ## Migrate from v0.4.0
 
 The HTTP MCP version removes `kern-cli.exe`, stdio and `install-agent.ps1`. Replace the client's old `command: ...kern-cli.exe` / `args: ["mcp"]` entry with the HTTP configuration above. Notes, tasks and proposals retain their existing data directory. Offline agent access is removed.

@@ -87,20 +87,36 @@ func readCommandObserved(ctx context.Context, c appstate.Config, args []string, 
 	if cmd == "workspace info" {
 		return map[string]any{"mode": mode, "roots": c.Roots, "allowedRoots": allowed}, nil
 	}
-	var ranged bool
+	var hasStart, hasEnd bool
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "line-start" || f.Name == "line-end" {
-			ranged = true
+		if f.Name == "line-start" {
+			hasStart = true
+		}
+		if f.Name == "line-end" {
+			hasEnd = true
 		}
 	})
-	if ranged && (id != "" || start < 1 || end < start) {
-		return nil, errs.New("INVALID_RANGE", "请成对指定有效起止行；不可与章节 ID 同用。", nil)
+	ranged := hasStart || hasEnd
+	if ranged && id != "" {
+		return nil, errs.New("INVALID_RANGE", "章节 ID 与行范围只能选择一种。", nil)
 	}
 	raw, err := readMarkdown(allowed, path)
 	if err != nil {
 		return nil, err
 	}
 	version := document.Version(raw)
+	totalLines := markdown.LineCount(raw)
+	if !hasStart {
+		start = 1
+	}
+	if !hasEnd {
+		end = totalLines
+	}
+	if ranged && (start < 1 || end < 1 || start > totalLines || end < start) {
+		return nil, errs.New("INVALID_RANGE", "行号从 1 开始，起始行须在文档内且不能大于结束行；可省略任一端，结束行超过全文时自动收敛。", map[string]any{"line_start": start, "line_end": end, "total_lines": totalLines, "valid_start_min": 1, "valid_start_max": totalLines})
+	}
+	end = min(end, totalLines)
+	dataMap := map[string]any{"version": version, "total_lines": totalLines}
 	if session != nil {
 		defer func() {
 			if err == nil {
@@ -119,6 +135,13 @@ func readCommandObserved(ctx context.Context, c appstate.Config, args []string, 
 			}
 			return map[string]any{"version": version, "frontmatter": idx.Frontmatter, "sections": idx.Sections}, nil
 		}
+		for _, section := range idx.Sections {
+			if section.ID == id {
+				start, end = section.StartLine, section.EndLine
+				dataMap["section"] = section
+				break
+			}
+		}
 		raw, err = idx.ReadSection(id)
 		if err != nil {
 			return nil, err
@@ -129,5 +152,6 @@ func readCommandObserved(ctx context.Context, c appstate.Config, args []string, 
 			return nil, err
 		}
 	}
-	return map[string]any{"version": version, "content": string(raw)}, nil
+	dataMap["content"], dataMap["line_start"], dataMap["line_end"] = string(raw), start, end
+	return dataMap, nil
 }

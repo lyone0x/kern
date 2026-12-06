@@ -22,7 +22,7 @@ try {
   Run powershell.exe @('-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/test-installer-controls.ps1')
   if ($Desktop) {
     # Single-user desktop: desktop tests must be sequential, each owns its data/profile.
-    foreach ($name in @('test-search-ui','test-editor-regressions','test-document-properties','test-hidden-items','test-images','test-editor-context','test-editor-insert','test-agent','test-agent-space','test-agent-tasks','test-task-write-control','test-task-history','test-space-overview','test-space-preservation','test-compact-tabs','test-integration','test-mcp','test-http-mcp','test-desktop-instance')) {
+    foreach ($name in @('test-search-ui','test-editor-regressions','test-document-properties','test-hidden-items','test-images','test-editor-context','test-editor-insert','test-agent','test-agent-space','test-agent-tasks','test-task-write-control','test-task-history','test-space-overview','test-space-preservation','test-compact-tabs','test-integration','test-mcp','test-mcp-sections','test-http-mcp','test-desktop-instance')) {
       if ($name -eq 'test-hidden-items') { Run node @((Join-Path $PSScriptRoot 'test-hidden-items.mjs')) }
       else { Run node @("scripts/$name.mjs") }
     }

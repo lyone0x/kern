@@ -61,8 +61,8 @@ await desktop(9270, async ({ c, cli, dir, notes, note, fresh, raw, button, delay
 
     // Shared versioning: B's new result prevents A from publishing its stale version.
     const base = cli(['doc', 'outline', '--path', fresh, '--task-id', taskA.id])
-    const changed = cli(['doc', 'patch', '--path', fresh, '--section-id', 'sec:Shared#1', '--op', 'replace', '--content', 'newer version', '--expected-version', base.version, '--task-id', taskA.id])
-    await client.tool('doc_patch_section', { path: fresh, section_id: 'sec:Shared#1', op: 'replace', content: 'stale overwrite', expected_version: base.version, task_id: taskB.id }, 'CONFLICT')
+    const changed = cli(['doc', 'patch', '--path', fresh, '--section-id', 'sec:Shared#1', '--op', 'replace_body', '--content', 'newer version', '--expected-version', base.version, '--task-id', taskA.id])
+    await client.tool('doc_patch_section', { path: fresh, section_id: 'sec:Shared#1', op: 'replace_body', content: 'stale overwrite', expected_version: base.version, task_id: taskB.id }, 'CONFLICT')
     assert(fs.readFileSync(fresh, 'utf8').includes('newer version'))
     await enter(taskB.id); await c.wait(id => !!document.querySelector(`[data-activity="${id}"]`), first.activityId)
     await c.evaluate(id => document.querySelector(`[data-activity="${id}"]`).parentElement.querySelector('[aria-label="撤回这次操作"]').click(), first.activityId)
@@ -81,7 +81,7 @@ await desktop(9270, async ({ c, cli, dir, notes, note, fresh, raw, button, delay
     await c.key('/', 'Slash', 191, 2); await c.wait(() => !!document.querySelector('.source-editor .cm-content'))
     await c.evaluate(() => document.querySelector('.source-editor .cm-content').focus()); await c.key('End', 'End', 35, 2); await c.text('HUMAN_DRAFT')
     const version = cli(['doc', 'outline', '--path', note]).version
-    const patch = (id, text) => cli(['doc', 'patch', '--path', note, '--section-id', 'sec:A#1', '--op', 'replace', '--content', text, '--expected-version', version, '--task-id', id])
+    const patch = (id, text) => cli(['doc', 'patch', '--path', note, '--section-id', 'sec:A#1', '--op', 'replace_body', '--content', text, '--expected-version', version, '--task-id', id])
     const pa = patch(taskA.id, 'alpha'), pb = patch(taskB.id, 'beta'); assert.equal(pa.status, 'staged'); assert.equal(pb.status, 'staged')
     await c.wait(id => document.querySelector('[data-agent-review]')?.dataset.agentReview === id, pa.activityId)
     assert((await c.evaluate(() => document.querySelector('[data-agent-review]').textContent)).includes('修订章节'))

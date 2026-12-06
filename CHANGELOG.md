@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.5.1]
+
+### Fixed
+
+- Align MCP section `replace` with section reads: replace the heading and its complete subtree, preventing duplicated headings and child sections when editing a returned section. Replacement content must include a heading at the target level; v0.5.0 body-only callers must switch to `replace_body`.
+
+### Added
+
+- Add `rename` for title-only MCP edits while preserving body bytes, heading level and child sections. Applied section patches return the updated section ID, range and version; staged proposals distinguish their proposed section from disk state.
+
+### Improved
+
+- Accept either bound for MCP line reads and clamp an oversized end to EOF. Invalid starts or reversed bounds return the document length with a recovery hint.
+- Include selected and page line ranges, total lines and an explicit complete-selection flag in bounded reads, with updated tool and skill guidance for safe pagination and narrow verification.
+
 ## [0.5.0]
 
 ### Added

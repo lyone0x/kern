@@ -83,6 +83,13 @@ func callBounded(ctx context.Context, t tool, raw json.RawMessage, dispatch Disp
 		data["offset"] = offset
 		data["total_bytes"] = len(text)
 		data["truncated"] = end < len(text)
+		// The last page can have truncated=false without containing the whole
+		// selected section; expose that distinction before any replacement.
+		data["selection_complete"] = offset == 0 && end == len(text)
+		if line, ok := data["line_start"].(int); ok && end > offset {
+			data["page_line_start"] = line + strings.Count(text[:offset], "\n")
+			data["page_line_end"] = line + strings.Count(text[:end-1], "\n")
+		}
 		if end < len(text) {
 			data["next_offset"] = end
 		}

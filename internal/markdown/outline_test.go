@@ -45,7 +45,7 @@ func TestDeepSectionsExcludeTOMLProperties(t *testing.T) {
 	if err != nil || len(idx.Sections) != 2 || idx.Sections[0].StartLine != 5 || idx.Sections[1].Title != "Child" {
 		t.Fatalf("unexpected outline: %+v, %v", idx, err)
 	}
-	patched, err := PatchSection(raw, idx.Sections[1].ID, "replace", "new")
+	patched, err := PatchSection(raw, idx.Sections[1].ID, "replace_body", "new")
 	if err != nil || string(patched) != properties+"##### Real\r\n###### Child\r\nnew\r\n" {
 		t.Fatalf("properties changed: %q, %v", patched, err)
 	}

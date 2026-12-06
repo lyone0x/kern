@@ -33,7 +33,7 @@ func TestTypingDuringSnapshotTurnsCommitIntoProposal(t *testing.T) {
 		}
 		a.Answer(q.ID, agent.Human{Kind: kind, Version: v})
 	}
-	value, e := r.Dispatch(t.Context(), []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace", "--expected-version", v, "--content", "late"})
+	value, e := r.Dispatch(t.Context(), []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace_body", "--expected-version", v, "--content", "late"})
 	if e != nil || value.(map[string]any)["status"] != "staged" {
 		t.Fatal(value, e)
 	}

@@ -18,7 +18,16 @@ compatibility: A running Windows Kern desktop with HTTP MCP enabled and connecte
 
 Inspect the connected tools' schemas for parameters. `doc_read` defaults to 16 KiB and lists to 50 rows. For `next_offset`, retain the same selectors and query; document offsets count UTF-8 bytes within the selected text. Check `version` between pages and restart the read if it changes. A truncated search without `next_offset` requires a narrower root or query. `list_files` depth 0 is recursive.
 
-`replace` and `append` affect the heading's direct body while preserving child sections. `insert_after` adds a child after the section subtree; the first heading must be exactly one level deeper. Nested list/quote headings can be read but are not writable section targets. YAML operations change specified top-level keys and preserve body bytes.
+Choose the smallest section edit:
+
+- `rename`: pass only the new single-line title in `content`; heading level, body and child sections stay intact. Use this for title-only requests.
+- `replace`: pass the complete section, starting with a heading at the target's level and including all desired child sections. Its range matches `doc_read(section_id)`: heading through the line before the next peer/ancestor heading. Assemble all pages at the same version first.
+- `replace_body`: replace only the direct body, preserving the heading and child sections. **v0.5.0 callers that sent body-only `replace` must use this operation.**
+- `append`: add to the direct body before child sections. `insert_after`: add a child after the subtree, starting exactly one heading level deeper.
+
+Successful patches return `section` with the updated ID and range; a rename changes descendant IDs too. Use the returned version and new ID for a narrow verification read. A `staged` response instead returns `proposed_section`; its new ID is usable only after acceptance and saving. Nested list/quote headings remain read-only section targets. YAML operations preserve body bytes.
+
+Line reads accept either `line_start` or `line_end`; omitted bounds mean line 1 or EOF, and an end beyond EOF is clamped. Nonpositive/reversed bounds or a start beyond EOF return `INVALID_RANGE` with `detail.total_lines`. Section and line selectors are exclusive. Responses include the selected `line_start`/`line_end`, document `total_lines`, and this chunk's `page_line_start`/`page_line_end` (chunks may split a line). `selection_complete` is true only if this one response contains the whole selected interval; the final page alone is not a complete section.
 
 `doc_open_in_ui` defaults to Agent space. Request `space: human` only when the user wants their editor tab activated. Ordinary tool calls preserve human focus and tabs.
 

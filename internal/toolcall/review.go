@@ -109,7 +109,7 @@ func (r Runner) Rollback(ctx context.Context, id string) error {
 		if r.Agent.BeforeWrite != nil {
 			r.Agent.BeforeWrite(t.path, old.Before)
 		}
-		return commitBytes(ctx, t, Edit{undo, current, snap, mode}, check, nil)
+		return commitBytes(ctx, t, Edit{Record: undo, Before: current, After: snap, Mode: mode}, check, nil)
 	})
 	if e == nil {
 		r.Agent.Applied(result)

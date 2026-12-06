@@ -63,6 +63,8 @@ Windows PowerShell 使用 `curl.exe`。成功只返回 `{"status":"ok","app":"ke
 
 关闭 MCP 或退出 Kern 后，Agent 无法继续访问。长文与列表会分页，客户端应按 `next_offset` 续读；写入依旧经过版本校验和草稿保护。
 
+升级章节编辑修复版后，让客户端重新连接以刷新工具说明：只改标题使用 `doc_patch_section` 的 `rename`（`content` 只传标题文字）；`replace` 替换包含标题和子章节的完整区间，旧的正文式替换改用 `replace_body`。操作细节见随包 [Kern 技能中文参考](../skills/kern/SKILL.zn.md)。
+
 ## 从 v0.4.0 迁移
 
 引入 HTTP MCP 的版本移除 `kern-cli.exe`、stdio 入口及 `install-agent.ps1`。删除客户端里 `command: ...kern-cli.exe`、`args: ["mcp"]` 的旧条目，换成上面的 HTTP 配置。笔记目录、草稿、任务和审阅记录继续使用原有数据目录；没有离线 Agent 模式。

@@ -83,7 +83,7 @@ func TestPauseDuringProbeOrQueuePreventsCommit(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() {
-				_, e := r.Dispatch(t.Context(), []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace", "--content", "changed", "--expected-version", version, "--task-id", task.ID})
+				_, e := r.Dispatch(t.Context(), []string{"doc", "patch", "--path", p, "--section-id", "sec:A#1", "--op", "replace_body", "--content", "changed", "--expected-version", version, "--task-id", task.ID})
 				done <- e
 			}()
 			select {
